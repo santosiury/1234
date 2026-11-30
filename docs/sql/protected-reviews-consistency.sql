@@ -21,7 +21,7 @@ SELECT @legacy AS historicalReviews,@copied AS legacyCopies,@differences AS uneq
 IF @legacy<>@copied OR @differences<>0 THROW 50106, 'Historical copy differs: stop; do not rewrite data.', 1;
 IF EXISTS (
  SELECT 1 FROM dbo.ReviewWindow w JOIN dbo.ServiceRequest r ON r.id=w.requestId
- WHERE r.status<>N'COMPLETED' OR r.completedAt IS NULL OR w.completedAt<>r.completedAt OR w.closesAt<>DATEADD(DAY,14,r.completedAt)
+ WHERE r.status<>N'COMPLETED' OR r.completedAt IS NULL OR w.completedAt<>r.completedAt OR w.closesAt NOT IN (DATEADD(DAY,7,r.completedAt),DATEADD(DAY,14,r.completedAt))
  OR NOT EXISTS (SELECT 1 FROM dbo.ServiceRequestEvent e WHERE e.requestId=r.id AND e.actorUserId=r.clientUserId AND e.action=N'confirm-completion' AND e.previousStatus=N'AWAITING_CONFIRMATION' AND e.newStatus=N'COMPLETED' AND e.version=r.version AND e.occurredAt=r.completedAt)
 ) THROW 50107, 'Review window does not match canonical completion.', 1;
 IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id IN (OBJECT_ID(N'dbo.ReviewWindow'),OBJECT_ID(N'dbo.ParticipantReview'),OBJECT_ID(N'dbo.ReputationBatch')) AND (is_disabled=1 OR is_not_trusted=1)) THROW 50108, 'Untrusted or disabled review CHECK.', 1;

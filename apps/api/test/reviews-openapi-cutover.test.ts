@@ -28,6 +28,7 @@ test("policy gate preserves pre-migration legacy mode and blocks missing, wrong 
   for (const value of [
     undefined,
     "legacy",
+    "protected-14d-v1",
     [PROTECTED_REVIEW_POLICY, PROTECTED_REVIEW_POLICY],
   ])
     assert.throws(
@@ -87,7 +88,7 @@ test("generated OpenAPI describes protected bidirectional eligibility, deadline,
     );
     const post = spec.paths["/api/reviews/requests/{id}"].post!;
     assert.match(post.summary!, /bidirecional/i);
-    assert.match(post.description!, /14 dias/);
+    assert.match(post.description!, /7 dias/);
     assert.match(post.description!, /completedAt/);
     assert.match(post.description!, /comentário opcional privado/);
     for (const status of [201, 400, 401, 404, 409, 426, 429, 503])

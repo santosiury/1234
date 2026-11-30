@@ -196,7 +196,7 @@ function ReviewForm({ id, side }: { id: string; side: "client" | "provider" }) {
           />
           <Text style={ui.small}>
             {result.data.protected
-              ? "Envie até 14 dias após a conclusão. As notas são liberadas quando ambos avaliam ou ao terminar o prazo. A reputação é agregada em grupos protegidos; identidade, comentário, data e contratação não são divulgados. Seu comentário fica restrito a você e à auditoria interna. Depois de enviar, não é possível editar nesta fase."
+              ? `Prazo para avaliar: ${result.data.closesAt ? new Date(result.data.closesAt).toLocaleString("pt-BR") : "consulte o atendimento"}. Novas conclusões têm 7 dias; as anteriores mantêm o prazo original. As notas são liberadas quando ambos avaliam ou no fim da janela. A reputação é agregada em grupos protegidos; comentários privados. Depois de enviar, não é possível editar nesta fase.`
               : "Sua avaliação será pública como Cliente Omini. Confira a nota e o comentário: depois de publicar, você não poderá editar ou excluir nesta fase."}
           </Text>
           {!!uncertain && (

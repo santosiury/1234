@@ -438,7 +438,7 @@ test("provider submits an anonymous protected review of the client and returns d
   expect(
     await screen.findByText(/Como foi a experiência com o cliente/),
   ).toBeTruthy();
-  expect(screen.getByText(/Envie até 14 dias após a conclusão/)).toBeTruthy();
+  expect(screen.getByText(/Novas conclusões têm 7 dias/)).toBeTruthy();
   await fireEvent.press(screen.getByRole("radio", { name: "2 estrelas" }));
   await fireEvent.press(screen.getByText("Publicar avaliação"));
   expect(await screen.findByText("Avaliação recebida · 2 ⭐")).toBeTruthy();
@@ -464,13 +464,13 @@ test.each([
     "client",
     409,
     "REVIEW_WINDOW_CLOSED",
-    "O prazo de 14 dias para avaliar este serviço terminou.",
+    "O prazo para avaliar este serviço terminou.",
   ],
   [
     "provider",
     409,
     "REVIEW_WINDOW_CLOSED",
-    "O prazo de 14 dias para avaliar este serviço terminou.",
+    "O prazo para avaliar este serviço terminou.",
   ],
   [
     "client",

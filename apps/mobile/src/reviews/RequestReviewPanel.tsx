@@ -57,7 +57,7 @@ export function RequestReviewPanel({
           />
           <Text style={ui.small}>
             {result.data.protected
-              ? "Envie até 14 dias após a conclusão. As notas são liberadas quando ambos avaliam ou no fim do prazo, com divulgação agregada para proteger o anonimato. Comentários ficam restritos ao autor e à auditoria interna."
+              ? `Prazo para avaliar: ${result.data.closesAt ? new Date(result.data.closesAt).toLocaleString("pt-BR") : "consulte o atendimento"}. Novas conclusões têm 7 dias; as anteriores mantêm o prazo gravado. As notas são liberadas quando ambos avaliam ou no fim da janela, com divulgação agregada para proteger o anonimato. Comentários ficam privados.`
               : "Você também pode avaliar mais tarde pelo histórico desta solicitação."}
           </Text>
         </>

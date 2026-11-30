@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ReviewWindow, ReputationBatch } from "@prisma/client";
-import type { ReviewDirection, ReviewsPage } from "@omini/shared";
+import { REVIEW_WINDOW_DAYS, type ReviewDirection, type ReviewsPage } from "@omini/shared";
 import {
   ProtectedReviewsRepository,
   type ProtectedReviewsTx,
@@ -29,7 +29,7 @@ export class MemoryProtectedReviewsRepository extends ProtectedReviewsRepository
     this.windows.set(id, {
       requestId: id,
       completedAt,
-      closesAt: new Date(completedAt.getTime() + 14 * 86400000),
+      closesAt: new Date(completedAt.getTime() + REVIEW_WINDOW_DAYS * 86400000),
       releasedAt: null,
     });
   }
