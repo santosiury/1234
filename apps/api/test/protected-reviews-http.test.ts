@@ -104,7 +104,7 @@ test("protected HTTP: both directions, sealed own receipts, immutable idempotenc
     await f.app.close();
   }
 });
-test("protected HTTP: one submission releases at exact day 14, new submissions close, identical replay survives expiration", async () => {
+test("protected HTTP: one submission releases at exact day 7, new submissions close, identical replay survives expiration", async () => {
   const f = await fixture(false, true);
   try {
     const row = await complete(f);
@@ -113,6 +113,7 @@ test("protected HTTP: one submission releases at exact day 14, new submissions c
       body = { rating: 2 };
     assert.equal((await f.call(path, "POST", body, f.provider)).status, 201);
     const w = f.protectedReviews.windows.get(row.id)!;
+    assert.equal(w.closesAt.getTime() - w.completedAt.getTime(), 7 * 86400000);
     f.protectedReviews.now = new Date(w.closesAt.getTime() - 1);
     assert.equal(
       (await (await f.call(path, "GET", undefined, f.client)).json()).canReview,
