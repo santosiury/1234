@@ -1,0 +1,453 @@
+{
+  "formatVersion": 1,
+  "branch": "feature/fase-2-8-cadastro-recuperacao-verificacao",
+  "baseCommit": "90cb4b1ad62a4b66411b1b86b8eb56373113ad50",
+  "normalization": "UTF-8 text, CRLF replaced by LF; no secrets or environment files read",
+  "implementationFiles": [
+    {
+      "path": ".github/workflows/quality.yml",
+      "state": "modified",
+      "sha256_lf_utf8": "4e7c3e77251ddbbd1d9fe9df2817bd3f3ba82d7280f737943b64631bb06e0d1d"
+    },
+    {
+      "path": "apps/api/.env.example",
+      "state": "modified",
+      "sha256_lf_utf8": "e7de3990d3e8fb0a4dcb711bac24972d5be5508ab22b8c7317e14bd1ac1cfbb2"
+    },
+    {
+      "path": "apps/api/prisma/history/phase26.prisma.snapshot",
+      "state": "new",
+      "sha256_lf_utf8": "4d4f2787fc547af276d4f44613022ea51809e59fdad205cc183d6ac1b13a9796"
+    },
+    {
+      "path": "apps/api/prisma/history/phase28-baseline-hashes.json",
+      "state": "new",
+      "sha256_lf_utf8": "d5b7e9d8c6939f255cd0d177877aab270d7a80ae109064cdec3d5afe6b0cd509"
+    },
+    {
+      "path": "apps/api/prisma/migrations/20261129000000_identity_access/migration.sql",
+      "state": "new",
+      "sha256_lf_utf8": "311c43c1ae881a858a913913158cebc5fc5b2cd1dee87d7a0a2f65f02107d4f7"
+    },
+    {
+      "path": "apps/api/prisma/schema.prisma",
+      "state": "modified",
+      "sha256_lf_utf8": "8ebc61d18da878551c54e0d93702d3cdaaf64aeec198fa77d1cfc2fa0909aa4d"
+    },
+    {
+      "path": "apps/api/scripts/check-migrations.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "3e9884d1e7a8b7208b31f25f1dd4a03c62cbd3034ff49b1b8b15cfa8fd977270"
+    },
+    {
+      "path": "apps/api/scripts/identity-migration-validation.ts",
+      "state": "new",
+      "sha256_lf_utf8": "6f4a1bd9e474d5a4bf0f46e46e45aa9339a398016d870d64824b22ccf5486e9e"
+    },
+    {
+      "path": "apps/api/scripts/test.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "09c6d35fe9cf0ec2e10dd2faa231b4097a53f523c59c872218d8c08f8af3787a"
+    },
+    {
+      "path": "apps/api/src/auth/auth-rate.guard.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "4d994c08e1222c9ee9ab87bca5e2c0bf51671df9353435f947719a1eb0eb0bc2"
+    },
+    {
+      "path": "apps/api/src/auth/auth.controller.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "c87b98dc6b0a3e3225de1bb57943b81b30617b29e6799c7c29deae988cb99d92"
+    },
+    {
+      "path": "apps/api/src/auth/auth.module.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "8e0cd70367858d2fbeadbb94be2b2e2ad91d084ae556f15be44ecf6e6c570944"
+    },
+    {
+      "path": "apps/api/src/auth/auth.repository.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "3c232ac65ec6e688b6c2ff1f5712ce1dec253d634febf2606996e8cba7d7010d"
+    },
+    {
+      "path": "apps/api/src/auth/auth.service.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "1a80ff91de3879c60e94899c5cd33e2380895fee8c168b8915079668eeea2da9"
+    },
+    {
+      "path": "apps/api/src/auth/auth.validation.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "d1f655289033b2036bd5f8ff28d2994459546140255c7546cec49488e6eb89a4"
+    },
+    {
+      "path": "apps/api/src/auth/identity-recovery.queue.ts",
+      "state": "new",
+      "sha256_lf_utf8": "4c24ff70cefaabf6f7b5098ede3a3c647d36fe90bd298fab4bd0be4f9c6b356e"
+    },
+    {
+      "path": "apps/api/src/auth/identity-recovery.repository.ts",
+      "state": "new",
+      "sha256_lf_utf8": "1cf74d361238ecdeedef5d9681dccdce45c71e6b5dbd6528a61649b5d09d4f78"
+    },
+    {
+      "path": "apps/api/src/auth/identity.config.ts",
+      "state": "new",
+      "sha256_lf_utf8": "ce4c40893d8d58a5354ee52d4907555a18c3f041b3a2cfa398a4d7affc8ac26a"
+    },
+    {
+      "path": "apps/api/src/auth/identity.controller.ts",
+      "state": "new",
+      "sha256_lf_utf8": "f90faab08957702e48781bc8addfa0fe947a62911da3c98b94d176de41798664"
+    },
+    {
+      "path": "apps/api/src/auth/identity.delivery.ts",
+      "state": "new",
+      "sha256_lf_utf8": "30e22bdf1b4f443283caa03b2890e332909b4a75de34ea2ee36ae846d8db3472"
+    },
+    {
+      "path": "apps/api/src/auth/identity.repository.ts",
+      "state": "new",
+      "sha256_lf_utf8": "704822321fd95e68c29fe270970094b839183009297638ef3615a21a2c2457b0"
+    },
+    {
+      "path": "apps/api/src/auth/identity.service.ts",
+      "state": "new",
+      "sha256_lf_utf8": "f91bc65aea50dd32e23749b5256b60bfaaeaa958fa7fa69a8c3fdbd65b00fdc6"
+    },
+    {
+      "path": "apps/api/src/auth/identity.validation.ts",
+      "state": "new",
+      "sha256_lf_utf8": "8064d08ba3f4ecea807d1b875899c0fd676f51eaf7c71ae8f036a14130dbf4f8"
+    },
+    {
+      "path": "apps/api/src/auth/prisma-auth.repository.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "a9c71774120e457d784a40a5565e95973eed382b8c30f323bf8bd81e7344a24a"
+    },
+    {
+      "path": "apps/api/src/auth/prisma-identity.repository.ts",
+      "state": "new",
+      "sha256_lf_utf8": "423b991d2da5c71a3d754837deaaa6b4cbef499a7678269a077c0546b1eca101"
+    },
+    {
+      "path": "apps/api/src/config.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "ac34c15413eded7d2577425d228a3d4c09d2e848bc02cb06d5c443ebe7c00795"
+    },
+    {
+      "path": "apps/api/src/configure-app.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "98adf8426c2ae979e671e375c6d04c8cbdf99644d4a31fdf6ec50c6602b9df22"
+    },
+    {
+      "path": "apps/api/src/http-error.filter.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "a664245000c50987b37de21e3c219e850bd5df81e0eb199d7bad4525cb4acf0d"
+    },
+    {
+      "path": "apps/api/test/identity-http.test.ts",
+      "state": "new",
+      "sha256_lf_utf8": "9b73cd5429be39eba368a76231cfb1aa55a17f8de967340505fa5d22e360523a"
+    },
+    {
+      "path": "apps/api/test/identity-prisma.test.ts",
+      "state": "new",
+      "sha256_lf_utf8": "33841447802464c11f8f678a7ee6962869bbfd9ec0e21891d064498c545daa89"
+    },
+    {
+      "path": "apps/api/test/identity-recovery-prisma.test.ts",
+      "state": "new",
+      "sha256_lf_utf8": "1239be26d71e8072fd6ddfcc516f4fe523068f414bc4fe82f29a6960513c3d6f"
+    },
+    {
+      "path": "apps/api/test/identity-recovery.test.ts",
+      "state": "new",
+      "sha256_lf_utf8": "13c58000e2d1bca9b5443388f7c4e1df6f871ad450c8faee03c7c4213c1ed69b"
+    },
+    {
+      "path": "apps/api/test/identity-sql.test.ts",
+      "state": "new",
+      "sha256_lf_utf8": "a2dae2c823b5f1aa61cdaa9c24e6a41c894f7b6d46106cf62c7a1fffc523f6da"
+    },
+    {
+      "path": "apps/api/test/identity.test.ts",
+      "state": "new",
+      "sha256_lf_utf8": "905bfff48e46a25d64b5b80632fbcf37be0cd2c8399edde1e2797b05eba0a0ed"
+    },
+    {
+      "path": "apps/api/test/persistence.test.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "e6cb1654d26e9ddcd0f5e105a2db86397eeb0c13affa5fd74445cfcb1e92291a"
+    },
+    {
+      "path": "apps/api/test/protected-reviews-sql.test.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "4aed2e1a9621c6970025d3b78c46808e9332f9c8c3684a5ebc522ab5bf32280a"
+    },
+    {
+      "path": "apps/api/test/quality-workflow.test.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "fb4663205e3555c7041d576df61be2e14a4130241260d3bf33679e18e9bf22ba"
+    },
+    {
+      "path": "apps/api/test/support/identity-fixture.ts",
+      "state": "new",
+      "sha256_lf_utf8": "fc4c6891e583cb9137162c8fd2b607db0c75e9dd775bdeed4643d8aecbf8c6cb"
+    },
+    {
+      "path": "apps/api/test/support/memory-auth.repository.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "ad003111a87630cf74afb82599ff797419b4b9e36462ceb1c83b231d46e57481"
+    },
+    {
+      "path": "apps/api/test/support/memory-identity.repository.ts",
+      "state": "new",
+      "sha256_lf_utf8": "54dfacaac459d54a061802ae6d16c36424ec632dc33b7008d089246cdcad2e2a"
+    },
+    {
+      "path": "apps/api/test/support/memory-recovery.repository.ts",
+      "state": "new",
+      "sha256_lf_utf8": "0776740c1908c4220480da89b5e1dd7ea92693cc8df3310584e896e20cd061e1"
+    },
+    {
+      "path": "apps/mobile/app/client/_layout.tsx",
+      "state": "modified",
+      "sha256_lf_utf8": "cbb8356b7351b62323038d04ec2f157c2ed0c1142244f12f7844e459d31d0f9b"
+    },
+    {
+      "path": "apps/mobile/app/forgot-password.tsx",
+      "state": "new",
+      "sha256_lf_utf8": "9dbab9600ecc880aba0510619e96c0f0020ad6da2bbee58de72797a416a5c848"
+    },
+    {
+      "path": "apps/mobile/app/index.tsx",
+      "state": "modified",
+      "sha256_lf_utf8": "49e3b848f0ce97595b182955bb4ba682c0e9e6c84b1552d0c493455e811ec0a0"
+    },
+    {
+      "path": "apps/mobile/app/reset-password.tsx",
+      "state": "new",
+      "sha256_lf_utf8": "5a9d10d57ee77bfb70d3fd3509aec55bf69a60d9d72b191bf5bdbb6fabc3f66c"
+    },
+    {
+      "path": "apps/mobile/app/verify-contact.tsx",
+      "state": "new",
+      "sha256_lf_utf8": "a53f383799b6f8ca65ee6ee3759cb72c450b11e74e059f2bf0499f93751fb03d"
+    },
+    {
+      "path": "apps/mobile/src/auth/AuthForm.tsx",
+      "state": "modified",
+      "sha256_lf_utf8": "635e4ce887834c11e55570269c1245c1fbc8719c8745786f0326ea66ef0f9918"
+    },
+    {
+      "path": "apps/mobile/src/auth/IdentityScreens.tsx",
+      "state": "new",
+      "sha256_lf_utf8": "d33070a5fbc1a8976960f0d9bf7b6b608af1c55371c14c1a191888097113e406"
+    },
+    {
+      "path": "apps/mobile/src/auth/api.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "bd0609b95fa6599d3955b4813638801cbc38495a43febdde7c41aaaeed20867a"
+    },
+    {
+      "path": "apps/mobile/src/auth/entry.ts",
+      "state": "new",
+      "sha256_lf_utf8": "34f3cb50ce32a00b920692b3826f48e22e9cc839dc86ba76d8b240fba1c4dd9f"
+    },
+    {
+      "path": "apps/mobile/src/auth/identity-api.ts",
+      "state": "new",
+      "sha256_lf_utf8": "fe6204ddb1afd515fda62359d735d2d1e10d261bffc01970a4a5afced450a9c7"
+    },
+    {
+      "path": "apps/mobile/src/auth/session-manager.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "bdb300598c14064eae651444f42fbae19f50110814a15bdd17ea0d673a6934bd"
+    },
+    {
+      "path": "apps/mobile/src/components/Profile.tsx",
+      "state": "modified",
+      "sha256_lf_utf8": "84e8d9bb16e0a50aaa7e920d1124a560f4ed7836f2bdf81486cd44b573ea1b54"
+    },
+    {
+      "path": "apps/mobile/src/contact/ContactForm.tsx",
+      "state": "modified",
+      "sha256_lf_utf8": "3ef99e6fb9f6a69d60e8ae3edd3a65ad844646470857ef326d371ece362d60a1"
+    },
+    {
+      "path": "apps/mobile/src/contact/api.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "fadec0ffc9987e1a972c8d537ff85b9ef79982f6c1ca17dd08a1f64cb2c87990"
+    },
+    {
+      "path": "apps/mobile/src/dev/runtime.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "d043165927b83918f31d4dec92eba4a6514ddcbb898e4f3ebfa58cf98c885427"
+    },
+    {
+      "path": "apps/mobile/src/mode.tsx",
+      "state": "modified",
+      "sha256_lf_utf8": "5ff6685a5582606473820da2fe091a9b47db91b0b222560793cee233bd5a0319"
+    },
+    {
+      "path": "apps/mobile/test/auth-api.test.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "63bc24cce8b09b8323ff026d68495dc9b189f4a1740da9fd519bec7a4258d980"
+    },
+    {
+      "path": "apps/mobile/test/auth-navigation.test.tsx",
+      "state": "modified",
+      "sha256_lf_utf8": "9b5064093b3c0c00daeb791e4fab7ac77e673367529c54fc56fc713cf4ed1993"
+    },
+    {
+      "path": "apps/mobile/test/phase28-auth-ui.test.tsx",
+      "state": "new",
+      "sha256_lf_utf8": "cdc132ccb12a0085fdff25d0ded17ada921ee622a2d5bdf24eb58861b247b7d5"
+    },
+    {
+      "path": "apps/mobile/test/phase28-contact-isolation.test.ts",
+      "state": "new",
+      "sha256_lf_utf8": "6f6d7385a37f275e88415176e8d55a9c87dd7942b3c674a2450653d367f5127b"
+    },
+    {
+      "path": "apps/mobile/test/phase28-identity-api.test.ts",
+      "state": "new",
+      "sha256_lf_utf8": "40d5ab4c8b15b084227f4b2c6b42e9ed58e7f275fdd73c849c29f1f66e68ced4"
+    },
+    {
+      "path": "apps/mobile/test/phase28-session-entry.test.ts",
+      "state": "new",
+      "sha256_lf_utf8": "b7e3b1f369d36e952a2596526aba5523dbf4bc237905319d95f58838f289cd93"
+    },
+    {
+      "path": "apps/mobile/test/support/routes.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "4a6e6f207a87565aeeeaf4812d1fb55257480462cc7233364658cca1a9ef89d4"
+    },
+    {
+      "path": "docs/fase-2-8-auditoria-final.md",
+      "state": "new",
+      "sha256_lf_utf8": "26ca6235677567bef167ffd09130b0698fe1969c0c3cbbc742ea066a0c5f7bc4"
+    },
+    {
+      "path": "docs/fase-2-8-cadastro-recuperacao-verificacao.md",
+      "state": "new",
+      "sha256_lf_utf8": "8912e0555efb204e34c22195a2b4d52901a36481c280375e4b3a452ce8d8225d"
+    },
+    {
+      "path": "docs/sql/identity-runtime-permissions.sql",
+      "state": "new",
+      "sha256_lf_utf8": "ed569061db72037ae867d073a5011ebf5b9a636664094123199e9a3cb52c964c"
+    },
+    {
+      "path": "packages/shared/src/identity.ts",
+      "state": "new",
+      "sha256_lf_utf8": "eb311e7dae9e889b6ec74feb5b4c0023e6bc02df4aaa8d589a7ea40cb0b7694e"
+    },
+    {
+      "path": "packages/shared/src/index.ts",
+      "state": "modified",
+      "sha256_lf_utf8": "0fb8ef29108b91f6358442bde71f24e07d9461f338757ef6b2518fb2048758c5"
+    },
+    {
+      "path": "scripts/check-routes.mjs",
+      "state": "modified",
+      "sha256_lf_utf8": "793e5d6060f27db9fb2e6c5b1cc91935e25c7b7b08649144e00aa6d81edb68a3"
+    }
+  ],
+  "preparationFiles": [
+    {
+      "path": "docs/fase-2-8-homologacao-controlada.md",
+      "sha256_lf_utf8": "9b4fbbcf82116e32f0422b19c4006ef62d16ac9e84a15966bc3e95f50f9bfcd0"
+    },
+    {
+      "path": "scripts/check-phase28-release.mjs",
+      "sha256_lf_utf8": "cc8748a61d7c388d1260b238d5c628e13f7882b955f229476b8a5c183b5255cd"
+    },
+    {
+      "path": "scripts/test-phase28-release.mjs",
+      "sha256_lf_utf8": "6d95616066ede95c3d1d68251dc9f71bbb1d0dfc5fa6bdea1694ca04b6ab7545"
+    },
+    {
+      "path": "docs/sql/identity-homologation-preflight.sql",
+      "sha256_lf_utf8": "05f7e8a0e4e8fe261985e5c9bc26dec4c6ae122fac62c38e64ad36b70c18c926"
+    },
+    {
+      "path": "docs/sql/identity-homologation-postflight.sql",
+      "sha256_lf_utf8": "ec30e8f7c119ce282869907afff92e6683241d0b94b0b0c44faaf940e55cf4a2"
+    },
+    {
+      "path": "docs/sql/identity-homologation-runtime-check.sql",
+      "sha256_lf_utf8": "1971fd32e7ba96d64a847990da2e603d85767b18942ca8a8a9b228a1c8065687"
+    }
+  ],
+  "historicalMigrations": [
+    {
+      "path": "apps/api/prisma/migrations/20261109000000_persistence_foundation/migration.sql",
+      "sha256_lf_utf8": "e2244f55428f92df8d69e2d841b45cb8bb8ef49d9870bd551267c51dc5ccd2ff",
+      "sha256_crlf_utf8": "a5c273fcd25bce4656481c69c9a4fde5a5f3263564281bea451dfc5b234665a4"
+    },
+    {
+      "path": "apps/api/prisma/migrations/20261110000000_authentication/migration.sql",
+      "sha256_lf_utf8": "7db13e7699322623a25336fe704fb39c55952c2f5d1006ad0fcb8bb48a634154",
+      "sha256_crlf_utf8": "3b04b4c26a94c98bab76556c4c5a06de0e0e89ba22cb5d417e931f5e6aff1ae1"
+    },
+    {
+      "path": "apps/api/prisma/migrations/20261112000000_service_requests/migration.sql",
+      "sha256_lf_utf8": "ebc635b8951712d1d61ea72b1a93c98db7eed24c6410fbd836ef4306e4eb368e",
+      "sha256_crlf_utf8": "20a90c3d0947e1c65c47319a0b4bc79ec2496df9a0741b3ee15cd9b58609888a"
+    },
+    {
+      "path": "apps/api/prisma/migrations/20261115000000_customer_contact/migration.sql",
+      "sha256_lf_utf8": "2935b56756ab38f1526ee0c520db4c3a11e953a1dd89308417e2c3a988612a60",
+      "sha256_crlf_utf8": "cc8b6866c27f7d650572ea39b909e6b6d114b41171582a59bd4a51431018335c"
+    },
+    {
+      "path": "apps/api/prisma/migrations/20261115010000_service_reviews/migration.sql",
+      "sha256_lf_utf8": "4f8ce0a96bbbd530f852b2771cc48fc5d7d56b13b82d6f68abd956ac6cec6782",
+      "sha256_crlf_utf8": "27cc8c45e95c5adbb3d36f5a2e6a30ad3eb65a87aecaa8c397a51337ea660e47"
+    },
+    {
+      "path": "apps/api/prisma/migrations/20261123000000_unilateral_cancellation/migration.sql",
+      "sha256_lf_utf8": "b7f572399ca8f4724c870b43eb2cef78e24ce7b4d7449e4195ee7a9a0cc8789c",
+      "sha256_crlf_utf8": "60077dd566de13292205003b4a771334d7cec7fa6149c00ac46846dae789fd51"
+    },
+    {
+      "path": "apps/api/prisma/migrations/20261124000000_bidirectional_reviews/migration.sql",
+      "sha256_lf_utf8": "ca50cf7270ff4477c21feebcb8c2bf18e9a864cf0e556cda1a6752276a226fa3",
+      "sha256_crlf_utf8": "3ee46b2f772eea312223a64531e145365200d52bebdd337769274699666926ec"
+    }
+  ],
+  "pendingMigration": {
+    "path": "apps/api/prisma/migrations/20261129000000_identity_access/migration.sql",
+    "sha256_lf_utf8": "311c43c1ae881a858a913913158cebc5fc5b2cd1dee87d7a0a2f65f02107d4f7",
+    "sha256_crlf_utf8": "5655cc0d79292da118c4a58760b14a8b66dcea4adfcf8ecfc65d09fa54b5091c"
+  },
+  "protectedBaseFiles": [
+    {
+      "path": "package.json",
+      "sha256_lf_utf8": "4c0ff9cde9f9be6aae335d903810377941e06adf6f0c96b9628c3f7b48e8adf2"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256_lf_utf8": "d7c3f65ce3f5295988c4dfa5d5197af2eb6ec16e785da6bd4ba1f63368f630cb"
+    },
+    {
+      "path": "apps/mobile/package.json",
+      "sha256_lf_utf8": "bf51e38c706ba7389fb3e6cce75b4de1f4858821b0d81a3e780d81f42bdea981"
+    },
+    {
+      "path": "apps/api/src/persistence/prisma.factory.ts",
+      "sha256_lf_utf8": "b4c721cbadc8cbcd8556f8ac6ca0c310ef67fa422869c1939adbac21519e7edc"
+    },
+    {
+      "path": "apps/api/prisma/migrations/migration_lock.toml",
+      "sha256_lf_utf8": "a2ed599bafac4e3b0b7a9aa179420d42d4ccb02911ca4d6be73c6d8be7b32782"
+    }
+  ],
+  "readOnlySqlArtifacts": [
+    "docs/sql/identity-homologation-preflight.sql",
+    "docs/sql/identity-homologation-postflight.sql",
+    "docs/sql/identity-homologation-runtime-check.sql"
+  ]
+}
