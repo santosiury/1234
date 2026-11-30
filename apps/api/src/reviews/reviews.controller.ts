@@ -103,7 +103,7 @@ export class ReviewsController {
   @ApiOperation({
     summary: "Enviar avaliação bidirecional protegida",
     description:
-      "Com REVIEWS_V2_ENABLED=true: cliente avalia prestador e prestador avalia cliente, derivados da sessão e dos participantes originais. Exige conta/perfil ativo, usuários distintos, COMPLETED e evidência da confirmação canônica. Janela de 14 dias corridos desde completedAt UTC: envio novo somente antes de closesAt. Ambos enviaram: liberação atômica; apenas um: liberação pelo publicador após o prazo, mesmo com o mobile fechado. Divulgação continua condicionada a coortes completas de cinco autores distintos. Nota 1–5, comentário opcional privado; nenhuma identidade, contratação, comentário ou data individual vai à reputação. Uma avaliação imutável por direção/solicitação. Repetição idêntica retorna o recibo existente, inclusive após o prazo; não cria avaliação retroativa. Antes da ativação permanece o caminho legado, bloqueado para novos INSERTs após o corte de schema.",
+      "Com REVIEWS_V2_ENABLED=true: cliente avalia prestador e prestador avalia cliente, derivados da sessão e dos participantes originais. Exige conta/perfil ativo, usuários distintos, COMPLETED e evidência da confirmação canônica. Novas conclusões: janela de 7 dias corridos desde completedAt UTC, envio somente antes de closesAt. Janelas existentes preservam o prazo gravado. Ambos enviaram: liberação atômica; apenas um: liberação pelo publicador após o prazo, mesmo com o mobile fechado. Divulgação continua condicionada a coortes completas de cinco autores distintos. Nota 1–5, comentário opcional privado; nenhuma identidade, contratação, comentário ou data individual vai à reputação. Uma avaliação imutável por direção/solicitação. Repetição idêntica retorna o recibo existente, inclusive após o prazo; não cria avaliação retroativa. Antes da ativação permanece o caminho legado, bloqueado para novos INSERTs após o corte de schema.",
   })
   @ReviewAccessErrors()
   @ApiResponse({
@@ -119,7 +119,7 @@ export class ReviewsController {
   @ApiResponse({
     status: 409,
     description:
-      "REVIEW_WINDOW_CLOSED: 14 dias encerrados ou contratação anterior à ativação; REVIEW_IMMUTABLE: envio já existe com conteúdo diferente; CONCURRENT_UPDATE: conflito após tentativas limitadas. Repetição idêntica não gera erro de duplicidade.",
+      "REVIEW_WINDOW_CLOSED: prazo gravado encerrado ou contratação anterior à ativação; REVIEW_IMMUTABLE: envio já existe com conteúdo diferente; CONCURRENT_UPDATE: conflito após tentativas limitadas. Repetição idêntica não gera erro de duplicidade.",
     schema: {
       type: "object",
       properties: {
