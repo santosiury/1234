@@ -201,7 +201,7 @@ test("request-scoped client reputation checks original recipient, active profile
   assert.doesNotMatch(s, /CANCELLED|COMPLETED|REJECTED/);
   assert.match(s, /isActive/);
 });
-test("confirm-completion opens the 14-day window inside the existing transaction only when enabled; cancellation opens none", async () => {
+test("confirm-completion opens the 7-day window inside the existing transaction only when enabled; cancellation opens none", async () => {
   const windows: unknown[] = [];
   const event = {
     requestId: "request",
@@ -235,7 +235,7 @@ test("confirm-completion opens the 14-day window inside the existing transaction
     {
       requestId: "request",
       completedAt: event.occurredAt,
-      closesAt: new Date("2026-12-15T12:00:00Z"),
+      closesAt: new Date("2026-12-08T12:00:00Z"),
     },
   ]);
 });
