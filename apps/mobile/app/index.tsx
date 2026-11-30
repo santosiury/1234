@@ -2,7 +2,7 @@ import { useProfessionalEntry } from "../src/marketplace/provider/navigation";
 import { useState } from "react";
 import { useSession } from "../src/auth/session";
 import { StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { router, Redirect, usePathname } from "expo-router";
 import {
   ScreenContainer,
   PrimaryButton,
@@ -15,10 +15,28 @@ import { BrandLogo } from "../src/components/Brand";
 import { useMode } from "../src/mode";
 import { theme } from "../src/theme";
 export default function Welcome() {
-  const { setMode, setCatalogSource } = useMode();
+  const { mode, setMode, setCatalogSource } = useMode();
   const { state, manager } = useSession();
   const openProfessional = useProfessionalEntry();
   const [exploring, setExploring] = useState(false);
+  const pathname = usePathname();
+  if (
+    state.user &&
+    state.status === "authenticated" &&
+    pathname === "/" &&
+    manager.entryNeedsLanding
+  )
+    return (
+      <Redirect
+        href={
+          mode === "provider"
+            ? "/provider"
+            : mode === "client"
+              ? "/client"
+              : "/account"
+        }
+      />
+    );
   return (
     <ScreenContainer dark compact>
       <BrandLogo light width={148} />

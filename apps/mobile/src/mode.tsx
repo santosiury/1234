@@ -3,10 +3,13 @@ import {
   useContext,
   useEffect,
   useState,
+  useRef,
   type PropsWithChildren,
 } from "react";
 import type { ExperienceMode } from "@omini/shared";
 import { useSession } from "./auth/session";
+import { initialExperience, entryIntentMode } from "./auth/entry";
+import { usePathname, useGlobalSearchParams } from "expo-router";
 const Context = createContext<{
   mode: ExperienceMode | null;
   setMode: (mode: ExperienceMode) => void;
@@ -14,20 +17,29 @@ const Context = createContext<{
   setCatalogSource: (source: "real" | "demo") => void;
 } | null>(null);
 export function ModeProvider({ children }: PropsWithChildren) {
-  const { state } = useSession();
+  const { state, manager } = useSession();
   const user = state.user;
-  const preferred: ExperienceMode | null = user?.profiles.client
-    ? "client"
-    : user?.profiles.provider
-      ? "provider"
-      : null;
+  const owner = user ? `${user.id}:${state.entryRevision ?? 0}` : null;
+  const pathname = usePathname(),
+    params = useGlobalSearchParams();
+  const entry = useRef<{ owner: string | null; intent: ExperienceMode | null }>(
+    { owner: null, intent: null },
+  );
+  if (entry.current.owner !== owner)
+    entry.current = {
+      owner,
+      intent: owner ? entryIntentMode(pathname, params) : null,
+    };
+  const hint = entry.current.intent;
+  const preferred =
+    user && hint && user.profiles[hint] ? hint : initialExperience(user);
   const [selection, setSelection] = useState<{
     userId: string | null;
     mode: ExperienceMode | null;
   }>({ userId: null, mode: null });
   // Derive immediately on identity changes; do not let stale demo/other-account modes leak across sessions.
   const mode = user
-    ? selection.userId === user.id &&
+    ? selection.userId === owner &&
       selection.mode &&
       user.profiles[selection.mode]
       ? selection.mode
@@ -35,7 +47,17 @@ export function ModeProvider({ children }: PropsWithChildren) {
     : selection.userId === null
       ? selection.mode
       : null;
-  const userId = user?.id ?? null;
+  const userId = owner;
+  useEffect(() => {
+    if (
+      userId &&
+      state.status === "authenticated" &&
+      pathname !== "/" &&
+      pathname !== "/login" &&
+      pathname !== "/register"
+    )
+      manager.completeInitialEntry();
+  }, [userId, state.status, pathname, manager]);
   const [demoOwner, setDemoOwner] = useState<string | null | undefined>(
     undefined,
   );
@@ -51,7 +73,7 @@ export function ModeProvider({ children }: PropsWithChildren) {
 
   const setMode = (next: ExperienceMode) => {
     if (!user || user.profiles[next])
-      setSelection({ userId: user?.id ?? null, mode: next });
+      setSelection({ userId: owner, mode: next });
   };
   return (
     <Context.Provider

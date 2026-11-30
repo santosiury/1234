@@ -11,6 +11,7 @@ export default function Layout() {
   const { state: updates } = useRequestUpdates();
   const count = catalogSource === "real" ? updates.clientPending : null;
   const { state } = useSession();
+  if (state.status === "loading") return null;
   if (mode !== "client")
     return (
       <Redirect

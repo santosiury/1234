@@ -62,11 +62,7 @@ test("registration form validates, submits both profiles and logs into the same 
     screen.getByLabelText("Senha"),
     "uma senha de teste segura",
   );
-  await fireEvent(
-    screen.getByLabelText("Cadastrar perfil prestador"),
-    "valueChange",
-    true,
-  );
+  await fireEvent.press(screen.getByRole("radio", { name: "Ambos" }));
   await fireEvent.changeText(
     screen.getByLabelText("Celular com DDD"),
     "48998765432",

@@ -1,7 +1,8 @@
 import { ContactFields, emptyContact } from "../contact/ContactForm";
-import { normalizeBrazilMobile } from "@omini/shared";
-import { useState } from "react";
-import { Switch, Text, View } from "react-native";
+import { normalizeBrazilMobile, normalizeAccountEmail } from "@omini/shared";
+import { useState, useRef, useEffect } from "react";
+import { Switch, Text, View, Pressable } from "react-native";
+import { useMode } from "../mode";
 import { requestIntent, requestAuthReturn } from "../requests/intent";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { AuthApi, AuthFailure } from "./api";
@@ -16,7 +17,26 @@ import {
 } from "../components/ui";
 import { theme } from "../theme";
 export function AuthForm({ register = false }: { register?: boolean }) {
+  const { state } = useSession();
+  return (
+    <AuthFormFields
+      key={`${register}:${state.user?.id ?? "guest"}:${state.entryRevision ?? 0}`}
+      register={register}
+    />
+  );
+}
+function AuthFormFields({ register = false }: { register?: boolean }) {
   const { manager, state } = useSession();
+  const { mode } = useMode();
+  const [remember, setRemember] = useState(true);
+  const locked = useRef(false),
+    alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const intent = requestIntent(useLocalSearchParams());
   const [contact, setContact] = useState(emptyContact);
   const [name, setName] = useState("");
@@ -28,11 +48,10 @@ export function AuthForm({ register = false }: { register?: boolean }) {
   const [message, setMessage] = useState("");
   const [created, setCreated] = useState(false);
   async function submit() {
-    if (busy) return;
-    const normalized = email.trim().toLowerCase();
+    if (locked.current) return;
+    const normalized = normalizeAccountEmail(email);
     if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) ||
-      normalized.length > 254 ||
+      !normalized ||
       !password ||
       password.length > 128 ||
       (register &&
@@ -48,27 +67,28 @@ export function AuthForm({ register = false }: { register?: boolean }) {
     }
     if (
       register &&
-      client &&
-      (!normalizeBrazilMobile(contact.phone) || !contact.shareContact)
+      (!normalizeBrazilMobile(contact.phone) ||
+        (client && !contact.shareContact))
     ) {
       setMessage(
-        "Informe um celular válido com DDD e autorize o compartilhamento após o aceite.",
+        client
+          ? "Informe um celular válido com DDD e autorize o compartilhamento após o aceite."
+          : "Informe um celular válido com DDD.",
       );
       return;
     }
     setBusy(true);
+    locked.current = true;
     setMessage("");
     try {
       if (register) {
         await new AuthApi().register({
-          ...(client
-            ? {
-                contact: {
-                  ...contact,
-                  phone: normalizeBrazilMobile(contact.phone)!,
-                },
-              }
-            : {}),
+          registrationVersion: 2,
+          contact: {
+            ...contact,
+            shareContact: client && contact.shareContact,
+            phone: normalizeBrazilMobile(contact.phone)!,
+          },
           displayName: name.trim(),
           email: normalized,
           password,
@@ -77,23 +97,26 @@ export function AuthForm({ register = false }: { register?: boolean }) {
             ...(provider ? ["provider" as const] : []),
           ],
         });
+        if (!alive.current) return;
         setPassword("");
         setCreated(true);
         setMessage(
           "Se os dados puderem ser utilizados, o cadastro foi criado. Entre com seu e-mail e senha.",
         );
       } else {
-        await manager.login(normalized, password);
-        setPassword("");
+        await manager.login(normalized, password, remember);
+        if (alive.current) setPassword("");
       }
     } catch (error) {
-      setMessage(
-        error instanceof AuthFailure
-          ? error.message
-          : "Não foi possível concluir. Verifique a conexão e tente novamente.",
-      );
+      if (alive.current)
+        setMessage(
+          error instanceof AuthFailure
+            ? error.message
+            : "Não foi possível concluir. Verifique a conexão e tente novamente.",
+        );
     } finally {
-      setBusy(false);
+      locked.current = false;
+      if (alive.current) setBusy(false);
     }
   }
   if (state.user)
@@ -101,10 +124,10 @@ export function AuthForm({ register = false }: { register?: boolean }) {
       <Redirect
         href={
           requestAuthReturn({ ...intent }) ??
-          (state.user.profiles.client
-            ? "/client"
-            : state.user.profiles.provider
-              ? "/provider"
+          (mode === "provider"
+            ? "/provider"
+            : mode === "client"
+              ? "/client"
               : "/account")
         }
       />
@@ -173,39 +196,70 @@ export function AuthForm({ register = false }: { register?: boolean }) {
           {register && (
             <View style={ui.card}>
               <Text style={ui.section}>Uma conta. Seu jeito de usar.</Text>
-              <View style={ui.row}>
-                <Text style={[ui.text, { flex: 1 }]}>Cliente</Text>
-                <Switch
-                  accessibilityLabel="Cadastrar perfil cliente"
-                  value={client}
-                  onValueChange={setClient}
+              {(
+                [
+                  ["Cliente", "Quero contratar serviços", true, false],
+                  ["Prestador", "Quero oferecer serviços", false, true],
+                  ["Ambos", "Quero contratar e oferecer serviços", true, true],
+                ] as const
+              ).map(([title, description, c, p]) => (
+                <Pressable
+                  key={title}
+                  accessibilityRole="radio"
+                  accessibilityLabel={title}
+                  accessibilityState={{
+                    checked: client === c && provider === p,
+                    disabled: busy,
+                  }}
                   disabled={busy}
-                  trackColor={theme.switch}
-                  thumbColor={theme.colors.ink}
-                />
-              </View>
-              <View style={ui.row}>
-                <Text style={[ui.text, { flex: 1 }]}>Prestador</Text>
-                <Switch
-                  accessibilityLabel="Cadastrar perfil prestador"
-                  value={provider}
-                  onValueChange={setProvider}
-                  disabled={busy}
-                  trackColor={theme.switch}
-                  thumbColor={theme.colors.ink}
-                />
-              </View>
+                  onPress={() => {
+                    setClient(c);
+                    setProvider(p);
+                  }}
+                  style={[
+                    ui.card,
+                    {
+                      minHeight: 44,
+                      borderColor:
+                        client === c && provider === p
+                          ? theme.colors.ink
+                          : theme.colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={ui.section}>
+                    {title}
+                    {client === c && provider === p ? " · selecionado" : ""}
+                  </Text>
+                  <Text style={ui.text}>{description}</Text>
+                </Pressable>
+              ))}
               <Text style={ui.text}>
                 Você pode escolher os dois perfis na mesma conta.
               </Text>
             </View>
           )}
-          {register && client && (
+          {register && (
             <ContactFields
               value={contact}
               onChange={setContact}
               disabled={busy}
+              showConsent={client}
             />
+          )}
+          {!register && (
+            <View style={ui.row}>
+              <Text style={[ui.text, { flex: 1 }]}>
+                Manter minha sessão iniciada
+              </Text>
+              <Switch
+                accessibilityLabel="Manter minha sessão iniciada"
+                value={remember}
+                onValueChange={setRemember}
+                disabled={busy}
+                trackColor={theme.switch}
+              />
+            </View>
           )}
           <PrimaryButton
             title={register ? "Criar conta" : "Entrar"}
@@ -215,6 +269,17 @@ export function AuthForm({ register = false }: { register?: boolean }) {
         </>
       )}
       {!!message && <Feedback message={message} error={!created} />}
+      {!register && (
+        <PrimaryButton
+          secondary
+          title="Esqueci minha senha"
+          disabled={busy}
+          onPress={() => {
+            setPassword("");
+            router.push("/forgot-password");
+          }}
+        />
+      )}
       <PrimaryButton
         secondary
         disabled={busy}

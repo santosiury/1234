@@ -16,6 +16,9 @@ import Detail from "../../app/professional/[id]";
 import NotFound from "../../app/+not-found";
 import Login from "../../app/login";
 import Register from "../../app/register";
+import ForgotPassword from "../../app/forgot-password";
+import ResetPassword from "../../app/reset-password";
+import VerifyContact from "../../app/verify-contact";
 import Account from "../../app/account";
 import ProviderSetup from "../../app/provider-setup/_layout";
 import ServiceForm from "../../app/provider-setup/service";
@@ -71,6 +74,9 @@ export const routes = {
   "+not-found": NotFound,
   login: Login,
   register: Register,
+  "forgot-password": ForgotPassword,
+  "reset-password": ResetPassword,
+  "verify-contact": VerifyContact,
   account: Account,
   "provider-setup/_layout": ProviderSetup,
   "provider-setup/service": ServiceForm,

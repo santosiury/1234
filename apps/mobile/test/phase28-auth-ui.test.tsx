@@ -1,0 +1,269 @@
+import {
+  fireEvent,
+  renderRouter,
+  screen,
+  testRouter,
+} from "expo-router/testing-library";
+import * as SecureStore from "expo-secure-store";
+import { AuthApi, AuthFailure } from "../src/auth/api";
+import { FakeAuthApi, refreshValue } from "./support/auth-fakes";
+import { routes } from "./support/routes";
+import { RECOVERY_MESSAGE } from "@omini/shared";
+let api: FakeAuthApi;
+beforeEach(() => {
+  api = new FakeAuthApi();
+  jest.clearAllMocks();
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+  jest
+    .spyOn(AuthApi.prototype, "login")
+    .mockImplementation(api.login.bind(api));
+  jest
+    .spyOn(AuthApi.prototype, "register")
+    .mockImplementation(api.register.bind(api));
+  jest
+    .spyOn(AuthApi.prototype, "refresh")
+    .mockImplementation(api.refresh.bind(api));
+  jest
+    .spyOn(AuthApi.prototype, "logout")
+    .mockImplementation(api.logout.bind(api));
+  jest.spyOn(AuthApi.prototype, "me").mockImplementation(api.me.bind(api));
+  jest
+    .spyOn(AuthApi.prototype, "addProfile")
+    .mockImplementation(api.addProfile.bind(api));
+});
+afterEach(() => jest.restoreAllMocks());
+async function login() {
+  await fireEvent.changeText(
+    screen.getByLabelText("E-mail"),
+    "pessoa@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Senha"),
+    "uma senha segura de teste",
+  );
+  await fireEvent.press(screen.getByText("Entrar"));
+}
+test("provider-only registration retains phone across all role selections, captures WhatsApp and never requires client consent", async () => {
+  await renderRouter(routes, { initialUrl: "/register" });
+  await fireEvent.changeText(screen.getByLabelText("Nome"), "Pessoa teste");
+  await fireEvent.changeText(
+    screen.getByLabelText("E-mail"),
+    "PESSOA@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Senha"),
+    "uma senha segura de teste",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Celular com DDD"),
+    "48998765432",
+  );
+  await fireEvent(
+    screen.getByLabelText("Este número tem WhatsApp"),
+    "valueChange",
+    true,
+  );
+  for (const role of ["Prestador", "Ambos", "Cliente", "Prestador"])
+    await fireEvent.press(screen.getByRole("radio", { name: role }));
+  expect(screen.getByLabelText("Celular com DDD")).toHaveDisplayValue(
+    "(48) 99876-5432",
+  );
+  expect(
+    screen.queryByLabelText("Autorizar compartilhamento após o aceite"),
+  ).toBeNull();
+  await fireEvent.press(screen.getByText("Criar conta"));
+  await screen.findByText(
+    "Se os dados puderem ser utilizados, o cadastro foi criado. Entre com seu e-mail e senha.",
+  );
+  expect(api.registrations).toHaveLength(1);
+  expect(api.registrations[0]).toMatchObject({
+    registrationVersion: 2,
+    profiles: ["provider"],
+    contact: {
+      phone: "+5548998765432",
+      hasWhatsapp: true,
+      shareContact: false,
+    },
+  });
+});
+test("provider with services is the automatic entry; manual client choice survives sync but a new login reevaluates", async () => {
+  api.value.profiles = { client: true, provider: true };
+  api.value.hasProviderServices = true;
+  await renderRouter(routes, { initialUrl: "/login" });
+  await login();
+  await screen.findByText("Meu espaço profissional");
+  expect(screen).toHavePathname("/provider");
+  await testRouter.push("/provider/account");
+  await fireEvent.press(await screen.findByText("Mudar para cliente"));
+  await screen.findByText("De que você precisa hoje?");
+  await testRouter.push("/client/profile");
+  await fireEvent.press(await screen.findByText("Atualizar conta"));
+  expect(screen).toHavePathname("/client/profile");
+  await fireEvent.press(screen.getByText("Sair da conta"));
+  await fireEvent.press(await screen.findByText("Entrar na minha conta"));
+  await login();
+  await screen.findByText("Meu espaço profissional");
+  expect(screen).toHavePathname("/provider");
+});
+test("login without remember does not save a restoration token to SecureStore", async () => {
+  await renderRouter(routes, { initialUrl: "/login" });
+  await fireEvent(
+    screen.getByLabelText("Manter minha sessão iniciada"),
+    "valueChange",
+    false,
+  );
+  await login();
+  await screen.findByText("De que você precisa hoje?");
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+});
+test("restoration at the welcome route enters provider directly for a dual account with registered services", async () => {
+  api.value.profiles = { client: true, provider: true };
+  api.value.hasProviderServices = true;
+  jest
+    .mocked(SecureStore.getItemAsync)
+    .mockResolvedValue(
+      JSON.stringify({ token: refreshValue(1), intent: "refresh" }),
+    );
+  await renderRouter(routes, { initialUrl: "/" });
+  await screen.findByText("Meu espaço profissional");
+  expect(screen).toHavePathname("/provider");
+  expect(screen.queryByText("De que você precisa hoje?")).toBeNull();
+});
+test("restored explicit client deep link wins over provider home preference", async () => {
+  api.value.profiles = { client: true, provider: true };
+  api.value.hasProviderServices = true;
+  jest
+    .mocked(SecureStore.getItemAsync)
+    .mockResolvedValue(
+      JSON.stringify({ token: refreshValue(1), intent: "refresh" }),
+    );
+  await renderRouter(routes, { initialUrl: "/client/profile" });
+  await screen.findByText("Pessoa Teste");
+  expect(screen).toHavePathname("/client/profile");
+});
+test("a hiring intent survives login even when provider would be the default home", async () => {
+  api.value.profiles = { client: true, provider: true };
+  api.value.hasProviderServices = true;
+  const id = "10000000-0000-4000-8000-000000000002";
+  await renderRouter(routes, { initialUrl: "/login?requestProvider=" + id });
+  await login();
+  await screen.findByText("Solicitar serviço");
+  expect(screen).toHavePathname("/service-request/new");
+});
+test("recovery and reset show neutral feedback, preserve email and require matching passwords without navigating tokens", async () => {
+  const request = jest
+    .spyOn(AuthApi.prototype, "request")
+    .mockResolvedValue({ message: "neutral" });
+  await renderRouter(routes, { initialUrl: "/login" });
+  await fireEvent.press(screen.getByText("Esqueci minha senha"));
+  await screen.findByText("Recuperar acesso");
+  await fireEvent.press(screen.getByText("Solicitar recuperação"));
+  expect(request).not.toHaveBeenCalled();
+  await fireEvent.changeText(
+    screen.getByLabelText("E-mail da conta"),
+    "pessoa@example.test",
+  );
+  await fireEvent.press(screen.getByText("Solicitar recuperação"));
+  await screen.findByText(RECOVERY_MESSAGE);
+  await fireEvent.press(screen.getByText("Já recebi o token"));
+  expect(screen.getByLabelText("E-mail da conta")).toHaveDisplayValue(
+    "pessoa@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Token de recuperação"),
+    "x".repeat(43),
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Nova senha"),
+    "uma nova senha de teste",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Confirmar nova senha"),
+    "different-password",
+  );
+  await fireEvent.press(screen.getByText("Salvar nova senha"));
+  expect(request).toHaveBeenCalledTimes(1);
+  await fireEvent.changeText(
+    screen.getByLabelText("Confirmar nova senha"),
+    "uma nova senha de teste",
+  );
+  await fireEvent.press(screen.getByText("Salvar nova senha"));
+  await screen.findByText(
+    "Senha redefinida. Entre novamente com a nova senha.",
+  );
+  expect(screen).toHavePathname("/forgot-password");
+  expect(screen.queryByLabelText("Token de recuperação")).toBeNull();
+});
+test("unavailable SMS never claims delivery or verification; a failed code remains unverified", async () => {
+  api.value.identityAvailable = true;
+  const request = jest
+    .spyOn(AuthApi.prototype, "request")
+    .mockImplementation(async (path) => {
+      if (path === "identity")
+        return {
+          emailVerified: false,
+          phoneVerified: false,
+          emailDeliveryAvailable: false,
+          smsDeliveryAvailable: false,
+        };
+      throw new AuthFailure(
+        400,
+        "IDENTITY_PROOF_INVALID",
+        "Código inválido, expirado ou indisponível. Solicite outro código.",
+      );
+    });
+  await renderRouter(routes, { initialUrl: "/login" });
+  await login();
+  await screen.findByText("De que você precisa hoje?");
+  await testRouter.push("/verify-contact?kind=phone");
+  await screen.findByText(
+    "O envio de SMS não está configurado. Você pode continuar usando sua conta.",
+  );
+  await fireEvent.press(screen.getByText("Solicitar código"));
+  expect(
+    request.mock.calls.filter((x) => x[0] === "phone/verification/request"),
+  ).toHaveLength(0);
+  await fireEvent.changeText(
+    screen.getByLabelText("Código de verificação"),
+    "123456",
+  );
+  await fireEvent.press(screen.getByText("Confirmar código"));
+  await screen.findByText(
+    "Código inválido, expirado ou indisponível. Solicite outro código.",
+  );
+  expect(screen.queryByText("Contato verificado.")).toBeNull();
+});
+test("verification requires positive API confirmation and imposes a resend cooldown", async () => {
+  const base = {
+    emailVerified: false,
+    phoneVerified: false,
+    emailDeliveryAvailable: true,
+    smsDeliveryAvailable: false,
+  };
+  const request = jest
+    .spyOn(AuthApi.prototype, "request")
+    .mockImplementation(async (path) =>
+      path.endsWith("confirm")
+        ? { ...base, emailVerified: true }
+        : path === "identity"
+          ? base
+          : { message: "accepted" },
+    );
+  await renderRouter(routes, { initialUrl: "/login" });
+  await login();
+  await screen.findByText("De que você precisa hoje?");
+  await testRouter.push("/verify-contact?kind=email");
+  await fireEvent.press(await screen.findByText("Solicitar código"));
+  await screen.findByText("Aguarde 60s para reenviar");
+  await fireEvent.press(screen.getByText("Aguarde 60s para reenviar"));
+  expect(
+    request.mock.calls.filter((x) => x[0] === "email/verification/request"),
+  ).toHaveLength(1);
+  await fireEvent.changeText(
+    screen.getByLabelText("Código de verificação"),
+    "123456",
+  );
+  await fireEvent.press(screen.getByText("Confirmar código"));
+  await screen.findByText("Contato verificado com sucesso.");
+  expect(screen.queryByLabelText("Código de verificação")).toBeNull();
+});

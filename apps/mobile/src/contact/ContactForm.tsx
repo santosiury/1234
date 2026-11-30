@@ -21,10 +21,12 @@ export function ContactFields({
   value,
   onChange,
   disabled = false,
+  showConsent = true,
 }: {
   value: ContactInput;
   onChange: (v: ContactInput) => void;
   disabled?: boolean;
+  showConsent?: boolean;
 }) {
   return (
     <View style={ui.group}>
@@ -43,6 +45,7 @@ export function ContactFields({
       />
       <View style={ui.row}>
         <Text style={[ui.text, { flex: 1 }]}>Este número tem WhatsApp</Text>
+        <Text style={ui.small}>{value.hasWhatsapp ? "Sim" : "Não"}</Text>
         <Switch
           accessibilityLabel="Este número tem WhatsApp"
           value={value.hasWhatsapp}
@@ -51,23 +54,27 @@ export function ContactFields({
           trackColor={theme.switch}
         />
       </View>
-      <View style={ui.row}>
-        <Text style={[ui.text, { flex: 1 }]}>
-          Autorizo compartilhar meu celular somente com o profissional que
-          aceitar minha solicitação, durante o atendimento.
-        </Text>
-        <Switch
-          accessibilityLabel="Autorizar compartilhamento após o aceite"
-          value={value.shareContact}
-          onValueChange={(shareContact) => onChange({ ...value, shareContact })}
-          disabled={disabled}
-          trackColor={theme.switch}
-        />
-      </View>
+      {showConsent && (
+        <View style={ui.row}>
+          <Text style={[ui.text, { flex: 1 }]}>
+            Autorizo compartilhar meu celular somente com o profissional que
+            aceitar minha solicitação, durante o atendimento.
+          </Text>
+          <Switch
+            accessibilityLabel="Autorizar compartilhamento após o aceite"
+            value={value.shareContact}
+            onValueChange={(shareContact) =>
+              onChange({ ...value, shareContact })
+            }
+            disabled={disabled}
+            trackColor={theme.switch}
+          />
+        </View>
+      )}
       <Text style={ui.small}>
-        Seu contato não aparece no catálogo. A autorização também se aplica aos
-        seus atendimentos já aceitos e ainda abertos. Você pode alterá-la em
-        Minha conta.
+        {showConsent
+          ? "Seu contato não aparece no catálogo. A autorização também se aplica aos seus atendimentos já aceitos e ainda abertos. Você pode alterá-la em Minha conta."
+          : "Seu celular permanece privado. Informar WhatsApp não verifica o número nem autoriza compartilhamento."}
       </Text>
     </View>
   );

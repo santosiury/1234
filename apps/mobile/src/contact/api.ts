@@ -31,16 +31,25 @@ export class ContactApi {
     private readonly manager: SessionManager,
     private readonly http = new MarketplaceHttp(),
     private readonly ownerId = manager.state.user?.id,
+    private readonly generation = manager.state.entryRevision ?? 0,
   ) {}
   private authorized<T>(operation: (token: string) => Promise<T>): Promise<T> {
-    return this.manager.request((token) => {
-      if (this.manager.state.user?.id !== this.ownerId)
-        throw new AuthFailure(
-          403,
-          "ACCOUNT_CHANGED",
-          "A conta mudou. Abra esta tela novamente.",
-        );
-      return operation(token);
+    return this.manager.request(async (token) => {
+      const check = () => {
+        if (
+          this.manager.state.user?.id !== this.ownerId ||
+          (this.manager.state.entryRevision ?? 0) !== this.generation
+        )
+          throw new AuthFailure(
+            403,
+            "ACCOUNT_CHANGED",
+            "A conta mudou. Abra esta tela novamente.",
+          );
+      };
+      check();
+      const result = await operation(token);
+      check();
+      return result;
     });
   }
   own() {

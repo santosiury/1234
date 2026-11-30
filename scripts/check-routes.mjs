@@ -4,6 +4,9 @@ const root = new URL("../apps/mobile/app/", import.meta.url);
 const routes = [
   "login",
   "register",
+  "forgot-password",
+  "reset-password",
+  "verify-contact",
   "account",
   "index",
   "_layout",

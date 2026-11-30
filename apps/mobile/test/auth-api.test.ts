@@ -1,11 +1,10 @@
 import { AuthApi } from "../src/auth/api";
 import { tokenPair } from "./support/auth-fakes";
 const response = (data: unknown, status = 200) =>
-  ({
-    ok: status >= 200 && status < 300,
+  new Response(JSON.stringify(data), {
     status,
-    json: async () => data,
-  }) as Response;
+    headers: { "Content-Type": "application/json" },
+  });
 afterEach(() => jest.restoreAllMocks());
 test("wire client sends credentials only in JSON body and bearer only in header", async () => {
   const pair = { ...tokenPair(1), accessToken: "header.payload.signature" };

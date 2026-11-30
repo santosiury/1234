@@ -9,6 +9,7 @@ export class AuthFailure extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -23,6 +24,13 @@ const messages: Record<string, string> = {
     "Atualize o celular e autorize seu compartilhamento em Minha conta antes de ativar o perfil cliente.",
   PROFILE_UNAVAILABLE: "Este perfil está indisponível.",
   AUTH_UNAVAILABLE: "Autenticação temporariamente indisponível.",
+  IDENTITY_UNAVAILABLE:
+    "Recuperação e verificação ainda não estão disponíveis.",
+  IDENTITY_DELIVERY_UNAVAILABLE:
+    "O serviço de envio está indisponível. Tente novamente mais tarde.",
+  IDENTITY_PROOF_INVALID:
+    "Código inválido, expirado ou indisponível. Solicite outro código.",
+  IDENTITY_COOLDOWN: "Aguarde um minuto antes de solicitar outro código.",
 };
 function isUser(value: unknown): value is AuthUser {
   if (!value || typeof value !== "object") return false;
@@ -33,7 +41,12 @@ function isUser(value: unknown): value is AuthUser {
     typeof user.email === "string" &&
     typeof user.profiles?.client === "boolean" &&
     typeof user.profiles?.provider === "boolean" &&
-    (user.contactReady === undefined || typeof user.contactReady === "boolean")
+    (user.contactReady === undefined ||
+      typeof user.contactReady === "boolean") &&
+    (user.hasProviderServices === undefined ||
+      typeof user.hasProviderServices === "boolean") &&
+    (user.identityAvailable === undefined ||
+      typeof user.identityAvailable === "boolean")
   );
 }
 function tokens(value: unknown): AuthTokens {
@@ -76,7 +89,7 @@ export class AuthApi implements AuthTransport {
     private readonly baseUrl: () => string | undefined = () =>
       process.env.EXPO_PUBLIC_API_URL,
   ) {}
-  private async request(
+  async request(
     path: string,
     body?: unknown,
     access?: string,
@@ -140,6 +153,12 @@ export class AuthApi implements AuthTransport {
         response.status,
         code,
         messages[code] ?? "Não foi possível concluir a operação.",
+        (() => {
+          const retry = Number(response.headers.get("Retry-After"));
+          return Number.isInteger(retry) && retry > 0 && retry <= 3600
+            ? retry
+            : undefined;
+        })(),
       );
     }
     return data;

@@ -1,5 +1,6 @@
 import { ClientReputation } from "../reviews/ClientReputation";
 import { ContactEditor } from "../contact/ContactForm";
+import { VerificationSummary } from "../auth/IdentityScreens";
 import { useProfessionalEntry } from "../marketplace/provider/navigation";
 import { useSession } from "../auth/session";
 import { AuthFailure } from "../auth/api";
@@ -29,6 +30,7 @@ export function Profile({
   const { state, manager } = useSession();
   const [accountBusy, setAccountBusy] = useState(false);
   const [accountMessage, setAccountMessage] = useState("");
+  const [contactRevision, setContactRevision] = useState(0);
   async function accountAction(
     operation: () => Promise<unknown>,
     leave = false,
@@ -138,7 +140,13 @@ export function Profile({
           {state.user.profiles.client && (
             <ClientReputation key={`reputation:${state.user.id}`} />
           )}
-          <ContactEditor key={state.user.id} />
+          <ContactEditor
+            key={`${state.user.id}:${state.entryRevision ?? 0}`}
+            onSaved={() => setContactRevision((v) => v + 1)}
+          />
+          <VerificationSummary
+            key={`${state.user.id}:${state.entryRevision ?? 0}:${contactRevision}`}
+          />
           <PrimaryButton
             secondary
             title="Atualizar conta"

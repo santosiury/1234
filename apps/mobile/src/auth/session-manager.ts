@@ -5,10 +5,17 @@ export interface SessionState {
   status: "loading" | "guest" | "authenticated" | "expired" | "offline";
   user: AuthUser | null;
   message: string;
+  entryRevision?: number;
 }
 export class SessionManager {
   state: SessionState = { status: "loading", user: null, message: "" };
   private tokens: AuthTokens | null = null;
+  private persistent = true;
+  private entryRevision = 0;
+  entryNeedsLanding = true;
+  completeInitialEntry() {
+    this.entryNeedsLanding = false;
+  }
   private listeners = new Set<(state: SessionState) => void>();
   private tail: Promise<unknown> = Promise.resolve();
   constructor(
@@ -26,7 +33,7 @@ export class SessionManager {
     user: AuthUser | null = null,
     message = "",
   ) {
-    this.state = { status, user, message };
+    this.state = { status, user, message, entryRevision: this.entryRevision };
     this.listeners.forEach((listener) => listener(this.state));
   }
   // One writer for refresh/logout/login prevents token rotation races and resurrection after logout.
@@ -46,10 +53,12 @@ export class SessionManager {
   }
   private async accept(tokens: AuthTokens) {
     try {
-      await this.storage.write({
-        token: tokens.refreshToken,
-        intent: "refresh",
-      });
+      if (this.persistent)
+        await this.storage.write({
+          token: tokens.refreshToken,
+          intent: "refresh",
+        });
+      else await this.storage.clear();
     } catch {
       try {
         await this.api.logout(tokens.refreshToken);
@@ -79,6 +88,9 @@ export class SessionManager {
   }
   restore() {
     return this.exclusive(async () => {
+      this.persistent = true;
+      this.entryNeedsLanding = true;
+      this.entryRevision++;
       this.update("loading");
       try {
         const pending = await this.storage.read();
@@ -116,7 +128,7 @@ export class SessionManager {
       }
     });
   }
-  login(email: string, password: string) {
+  login(email: string, password: string, remember = true) {
     return this.exclusive(async () => {
       if (this.tokens)
         throw new AuthFailure(
@@ -128,6 +140,9 @@ export class SessionManager {
       if (previous?.intent === "refresh")
         await this.storage.write({ token: previous.token, intent: "revoke" });
       await this.flushRevocation();
+      this.persistent = remember;
+      this.entryNeedsLanding = true;
+      this.entryRevision++;
       return this.accept(
         await this.api.login(email.trim().toLowerCase(), password),
       );
