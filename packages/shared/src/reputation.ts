@@ -45,10 +45,10 @@ export const REVIEW_DIRECTIONS = [
   "CLIENT_TO_PROVIDER",
   "PROVIDER_TO_CLIENT",
 ] as const;
-export const REVIEW_WINDOW_DAYS = 14;
+export const REVIEW_WINDOW_DAYS = 7;
 export const REPUTATION_MIN_DISTINCT_AUTHORS = 5;
 export type ReviewDirection = (typeof REVIEW_DIRECTIONS)[number];
 
 /** Public protocol capability, not an authentication credential or user identifier. */
 export const PROTECTED_REVIEW_POLICY_HEADER = "X-Omini-Review-Policy";
-export const PROTECTED_REVIEW_POLICY = "protected-14d-v1";
+export const PROTECTED_REVIEW_POLICY = "protected-7d-v2";
