@@ -15,7 +15,7 @@ export function configureApp(app: INestApplication) {
       "Omini · autenticação, catálogo e solicitações reais. Fase 2.6: avaliações bidirecionais protegidas por 14 dias, reputação anônima por coortes completas e consulta do cliente somente por prestadores autorizados. Contratos protegidos exigem REVIEWS_V2_ENABLED; corte de versão apenas em testes autorizados. Diagnósticos internos não integram esta especificação.",
     )
     .addBearerAuth()
-    .setVersion("0.2.6")
+    .setVersion("0.2.8")
     .build();
   SwaggerModule.setup("docs", app, SwaggerModule.createDocument(app, spec));
 }

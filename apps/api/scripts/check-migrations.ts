@@ -1,4 +1,5 @@
 import { validateProtectedReviewsMigration } from "./protected-reviews-migration-validation";
+import { validateIdentityMigration } from "./identity-migration-validation";
 import { readFile } from "node:fs/promises";
 import { validateCancellationMigration } from "./cancellation-migration-validation";
 import { validateInitialMigration } from "./migration-validation";
@@ -62,12 +63,21 @@ async function main() {
       "prisma/history/phase26-cancellation.prisma.snapshot",
       "utf8",
     ),
-    current,
+    await readFile("prisma/history/phase26.prisma.snapshot", "utf8"),
     await readFile(
       "prisma/migrations/20261124000000_bidirectional_reviews/migration.sql",
       "utf8",
     ),
   );
+  await validateIdentityMigration(
+    await readFile("prisma/history/phase26.prisma.snapshot", "utf8"),
+    current,
+    await readFile(
+      "prisma/migrations/20261129000000_identity_access/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log("Identity migration contract passed; SQL was NOT executed.");
   console.log(
     "Protected review migration contract passed; SQL was NOT executed.",
   );

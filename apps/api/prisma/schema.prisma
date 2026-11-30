@@ -10,6 +10,8 @@ datasource db {
 }
 
 model User {
+  identityChallenges IdentityChallenge[]
+  contactVerifications ContactVerification[]
   participantReviewsWritten ParticipantReview[] @relation("ParticipantReviewAuthor")
   participantReviewsReceived ParticipantReview[] @relation("ParticipantReviewSubject")
   reputationBatches ReputationBatch[]
@@ -259,4 +261,47 @@ model ReputationBatch {
   reviews ParticipantReview[]
   @@unique([id, subjectUserId, direction])
   @@index([subjectUserId, direction])
+}
+
+model IdentityChallenge {
+  id String @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  userId String @db.UniqueIdentifier
+  purpose String @db.NVarChar(24)
+  recipientHash String @db.Char(64)
+  secretHash String @db.Char(64)
+  createdAt DateTime @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  expiresAt DateTime @db.DateTime2
+  consumedAt DateTime? @db.DateTime2
+  attempts Int @default(0)
+  deliveryState String @default("PENDING") @db.NVarChar(8)
+  user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([userId, purpose, createdAt])
+  @@index([recipientHash, purpose, createdAt])
+  @@index([purpose, secretHash])
+  @@index([expiresAt])
+}
+model ContactVerification {
+  userId String @db.UniqueIdentifier
+  purpose String @db.NVarChar(24)
+  recipientHash String @db.Char(64)
+  verifiedAt DateTime @db.DateTime2
+  invalidatedAt DateTime? @db.DateTime2
+  user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@id([userId, purpose])
+}
+
+model RecoveryOutbox {
+  id String @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  payload String? @db.NVarChar(1536)
+  recipientHash String @db.Char(64)
+  createdAt DateTime @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  expiresAt DateTime @db.DateTime2
+  availableAt DateTime @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  leaseUntil DateTime? @db.DateTime2
+  leaseToken String? @db.UniqueIdentifier
+  attempts Int @default(0)
+  completedAt DateTime? @db.DateTime2
+  failedAt DateTime? @db.DateTime2
+  @@index([completedAt, failedAt, availableAt])
+  @@index([recipientHash, completedAt, failedAt])
 }

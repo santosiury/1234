@@ -8,10 +8,18 @@ const env: NodeJS.ProcessEnv = {
   PERSISTENCE_ENABLED: "false",
   DB_DIAGNOSTICS_ENABLED: "false",
   REVIEWS_V2_ENABLED: "false",
+  IDENTITY_ENABLED: "false",
+  IDENTITY_EMAIL_TRANSPORT: "disabled",
+  IDENTITY_SMS_TRANSPORT: "disabled",
 };
 delete env.JWT_ACCESS_SECRET;
 delete env.DATABASE_URL;
 delete env.MIGRATION_DATABASE_URL;
+delete env.IDENTITY_CHALLENGE_SECRET;
+delete env.IDENTITY_EMAIL_TOKEN;
+delete env.IDENTITY_SMS_TOKEN;
+delete env.IDENTITY_EMAIL_URL;
+delete env.IDENTITY_SMS_URL;
 const tests = readdirSync("test")
   .filter((name) => name.endsWith(".test.ts"))
   .sort()

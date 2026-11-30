@@ -31,19 +31,18 @@ export class HttpErrorFilter implements ExceptionFilter {
       503: "Serviço temporariamente indisponível.",
     };
     const response = host.switchToHttp().getResponse();
+    response.setHeader("Cache-Control", "no-store");
     if (error instanceof ApiError && error.retryAfterSeconds)
       response.setHeader("Retry-After", String(error.retryAfterSeconds));
-    response
-      .status(status)
-      .json({
-        statusCode: status,
-        code: error instanceof ApiError ? error.code : `HTTP_${status}`,
-        fields: error instanceof ApiError ? error.fields : [],
-        message:
-          error instanceof ApiError
-            ? error.message
-            : (safeMessages[status] ?? "Erro interno do servidor."),
-        timestamp: new Date().toISOString(),
-      });
+    response.status(status).json({
+      statusCode: status,
+      code: error instanceof ApiError ? error.code : `HTTP_${status}`,
+      fields: error instanceof ApiError ? error.fields : [],
+      message:
+        error instanceof ApiError
+          ? error.message
+          : (safeMessages[status] ?? "Erro interno do servidor."),
+      timestamp: new Date().toISOString(),
+    });
   }
 }

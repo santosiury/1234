@@ -16,7 +16,8 @@ export abstract class AuthRepository {
     userId: string,
     hash: string,
     now: Date,
-  ): Promise<SessionRecord>;
+    expectedPasswordHash?: string,
+  ): Promise<SessionRecord | null>;
   abstract session(
     id: string,
     userId: string,

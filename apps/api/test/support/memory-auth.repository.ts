@@ -25,7 +25,8 @@ export class MemoryAuthRepository extends AuthRepository {
   async register(input: RegisterInput, passwordHash: string) {
     if (this.users.has(input.email)) return;
     const user: AuthUser = {
-      contactReady: !!input.contact?.shareContact,
+      contactReady:
+        input.profiles.includes("client") && !!input.contact?.shareContact,
       id: randomUUID(),
       email: input.email,
       displayName: input.displayName,
@@ -34,16 +35,32 @@ export class MemoryAuthRepository extends AuthRepository {
         provider: input.profiles.includes("provider"),
       },
     };
-    if (input.contact) this.contacts.set(user.id, input.contact);
+    if (input.contact)
+      this.contacts.set(user.id, {
+        ...input.contact,
+        shareContact:
+          input.profiles.includes("client") && input.contact.shareContact,
+      });
     this.users.set(input.email, { user, passwordHash, active: true });
   }
   async credential(email: string) {
     return this.users.get(email) ?? null;
   }
-  async createSession(userId: string, hash: string, now: Date) {
+  async createSession(
+    userId: string,
+    hash: string,
+    now: Date,
+    expectedPasswordHash?: string,
+  ) {
     const record = [...this.users.values()].find(
       (value) => value.user.id === userId,
     )!;
+    if (
+      !record.active ||
+      (expectedPasswordHash !== undefined &&
+        record.passwordHash !== expectedPasswordHash)
+    )
+      return null;
     const session = {
       id: randomUUID(),
       user: record.user,

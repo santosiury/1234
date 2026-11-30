@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizeBrazilMobile } from "@omini/shared";
+import { normalizeBrazilMobile, normalizeAccountEmail } from "@omini/shared";
 export const contactSchema = z
   .object({
     phone: z.string().transform((v, ctx) => {
@@ -15,21 +15,23 @@ export const contactSchema = z
   })
   .strict();
 import { ApiError } from "../api-error";
-const email = z
-  .string()
-  .trim()
-  .max(254)
-  .email()
-  .regex(/^[\x21-\x7e]+$/)
-  .transform((value) => value.toLowerCase());
+export const emailSchema = z.string().transform((value, ctx) => {
+  const email = normalizeAccountEmail(value);
+  if (!email) {
+    ctx.addIssue({ code: "custom", message: "E-mail inválido." });
+    return z.NEVER;
+  }
+  return email;
+});
 export const roleSchema = z.enum(["client", "provider"]);
 export const profileSchema = z.object({ role: roleSchema }).strict();
 export const passwordSchema = z.string().min(12).max(128).regex(/\S/);
 export const registerSchema = z
   .object({
+    registrationVersion: z.literal(2).optional(),
     contact: contactSchema.optional(),
     displayName: z.string().trim().min(2).max(120),
-    email,
+    email: emailSchema,
     password: passwordSchema,
     profiles: z
       .array(roleSchema)
@@ -39,6 +41,10 @@ export const registerSchema = z
       .default(["client"]),
   })
   .strict()
+  .refine((v) => v.registrationVersion !== 2 || !!v.contact, {
+    path: ["contact"],
+    message: "Informe seu celular com DDD.",
+  })
   .refine(
     (v) => !v.profiles.includes("client") || v.contact?.shareContact === true,
     {
@@ -47,7 +53,7 @@ export const registerSchema = z
     },
   );
 export const loginSchema = z
-  .object({ email, password: z.string().min(1).max(128) })
+  .object({ email: emailSchema, password: z.string().min(1).max(128) })
   .strict();
 export const refreshSchema = z
   .object({ refreshToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })

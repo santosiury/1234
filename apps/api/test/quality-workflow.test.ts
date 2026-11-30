@@ -8,6 +8,7 @@ test("quality runs on phase 2.6 pushes and preserves read-only GitHub permission
     yaml.indexOf("permissions:"),
   );
   assert.match(push, /feature\/fase-2-6,/);
+  assert.match(push, /feature\/fase-2-8-cadastro-recuperacao-verificacao,/);
   assert.match(yaml, /pull_request:/);
   assert.match(yaml, /permissions:\s*contents: read/);
   assert.doesNotMatch(
@@ -22,8 +23,14 @@ test("quality runs on phase 2.6 pushes and preserves read-only GitHub permission
     "check:secrets",
     "check:migrations",
     "check:routes",
+    "check:dependencies",
+    "doctor",
     "export:ios",
     "export:android",
   ])
     assert.ok(yaml.includes(script));
+  assert.doesNotMatch(
+    yaml,
+    /db:migrate:(?:status|deploy)|db:seed|sqlcmd|migrate reset|db push/,
+  );
 });

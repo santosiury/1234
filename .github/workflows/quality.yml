@@ -15,6 +15,7 @@ on:
         feature/fase-2-4-solicitacoes,
         feature/fase-2-5-contato-avaliacoes,
         feature/fase-2-6,
+        feature/fase-2-8-cadastro-recuperacao-verificacao,
       ]
 permissions:
   contents: read

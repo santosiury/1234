@@ -31,6 +31,12 @@ export class AuthController {
       required: ["displayName", "email", "password"],
       additionalProperties: false,
       properties: {
+        registrationVersion: {
+          type: "integer",
+          enum: [2],
+          description:
+            "Versão 2 exige contato também para prestador; versão ausente preserva clientes antigos.",
+        },
         displayName: { type: "string", minLength: 2, maxLength: 120 },
         email: { type: "string", format: "email", maxLength: 254 },
         password: {
@@ -42,7 +48,8 @@ export class AuthController {
         },
         contact: {
           type: "object",
-          description: "Obrigatório com perfil cliente e shareContact=true",
+          description:
+            "Versão 2: obrigatório para todos os perfis. Cliente exige shareContact=true; prestador exclusivo permanece privado. Versão ausente preserva o contrato legado.",
           required: ["phone", "hasWhatsapp", "shareContact"],
           additionalProperties: false,
           properties: {

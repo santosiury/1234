@@ -47,10 +47,8 @@ export class AuthService {
     const credential = await this.database(() =>
       this.repository.credential(email),
     );
-    const valid = await this.passwords.verify(
-      credential?.passwordHash,
-      password,
-    );
+    const verifiedHash = credential?.passwordHash;
+    const valid = await this.passwords.verify(verifiedHash, password);
     if (!valid || !credential?.active)
       throw new ApiError(
         401,
@@ -63,8 +61,10 @@ export class AuthService {
         credential.user.id,
         tokenHash(token),
         new Date(),
+        verifiedHash,
       ),
     );
+    if (!session) throw expired();
     return this.tokens(session, token);
   }
   private async tokens(
@@ -82,7 +82,7 @@ export class AuthService {
       },
     );
     return {
-      user: session.user,
+      user: this.expose(session.user),
       accessToken,
       refreshToken,
       accessExpiresAt: new Date(Date.now() + 900000).toISOString(),
@@ -108,7 +108,7 @@ export class AuthService {
       this.repository.session(payload.sid, payload.sub, new Date()),
     );
     if (!user) throw expired();
-    return user;
+    return this.expose(user);
   }
   async refresh(token: string): Promise<AuthTokens> {
     const next = randomBytes(32).toString("base64url");
@@ -129,6 +129,12 @@ export class AuthService {
     );
     if (!user)
       throw new ApiError(403, "PROFILE_UNAVAILABLE", "Perfil indisponível.");
-    return user;
+    return this.expose(user);
+  }
+  private expose(user: AuthUser): AuthUser {
+    return {
+      ...user,
+      identityAvailable: this.config.get<boolean>("IDENTITY_ENABLED") === true,
+    };
   }
 }

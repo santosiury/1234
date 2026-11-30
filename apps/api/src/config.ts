@@ -1,4 +1,5 @@
 import { parseSqlServerUrl } from "./persistence/sqlserver-url";
+import { identityConfiguration } from "./auth/identity.config";
 export function validateEnvironment(env: Record<string, unknown>) {
   const port = Number(env.PORT ?? 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -69,6 +70,7 @@ export function validateEnvironment(env: Record<string, unknown>) {
   }
   return {
     ...env,
+    ...identityConfiguration(env, flag("IDENTITY_ENABLED")),
     AUTH_ENABLED: auth,
     REVIEWS_V2_ENABLED: reviewsV2,
     PORT: port,

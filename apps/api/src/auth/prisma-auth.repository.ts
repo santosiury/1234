@@ -5,7 +5,12 @@ import { Prisma } from "@prisma/client";
 import type { AuthUser, ExperienceMode, RegisterInput } from "@omini/shared";
 import { PrismaService } from "../persistence/prisma.service";
 import { AuthRepository, SESSION_LIFETIME_MS } from "./auth.repository";
-const profiles = { clientProfile: true, providerProfile: true } as const;
+const profiles = {
+  clientProfile: true,
+  providerProfile: {
+    include: { services: { select: { id: true }, take: 1 } },
+  },
+} as const;
 type DbUser = Prisma.UserGetPayload<{ include: typeof profiles }>;
 export function publicUser(user: DbUser): AuthUser {
   return {
@@ -13,6 +18,9 @@ export function publicUser(user: DbUser): AuthUser {
     email: user.email,
     displayName: user.displayName,
     contactReady: contactReady(user),
+    hasProviderServices:
+      user.providerProfile?.isActive === true &&
+      user.providerProfile.services.length > 0,
     profiles: {
       client: user.clientProfile?.isActive === true,
       provider: user.providerProfile?.isActive === true,
@@ -39,13 +47,14 @@ export class PrismaAuthRepository extends AuthRepository {
           data: {
             phone: input.contact?.phone,
             hasWhatsapp: input.contact?.hasWhatsapp ?? false,
-            phoneShareConsentedAt: input.contact?.shareContact
-              ? (
-                  await tx.$queryRaw<
-                    { now: Date }[]
-                  >`SELECT SYSUTCDATETIME() AS [now]`
-                )[0].now
-              : null,
+            phoneShareConsentedAt:
+              input.profiles.includes("client") && input.contact?.shareContact
+                ? (
+                    await tx.$queryRaw<
+                      { now: Date }[]
+                    >`SELECT SYSUTCDATETIME() AS [now]`
+                  )[0].now
+                : null,
             email: input.email,
             displayName: input.displayName,
             authCredential: {
@@ -85,17 +94,43 @@ export class PrismaAuthRepository extends AuthRepository {
         }
       : null;
   }
-  async createSession(userId: string, hash: string, now: Date) {
+  async createSession(
+    userId: string,
+    hash: string,
+    now: Date,
+    expectedPasswordHash?: string,
+  ) {
     const expiresAt = new Date(now.getTime() + SESSION_LIFETIME_MS);
-    const row = await this.db.authSession.create({
-      data: {
-        userId,
-        expiresAt,
-        tokens: { create: { tokenHash: hash, expiresAt } },
+    return this.db.$transaction(
+      async (tx) => {
+        // Serialize credential validation with reset: an old password verified before
+        // reset must never create an unrevoked session after reset commits.
+        const credential = await tx.authCredential.findUnique({
+          where: { userId },
+          select: { passwordHash: true, user: { select: { isActive: true } } },
+        });
+        if (!credential?.user.isActive) return null;
+        if (
+          expectedPasswordHash !== undefined &&
+          credential?.passwordHash !== expectedPasswordHash
+        )
+          return null;
+        const row = await tx.authSession.create({
+          data: {
+            userId,
+            expiresAt,
+            tokens: { create: { tokenHash: hash, expiresAt } },
+          },
+          include: { user: { include: profiles } },
+        });
+        return {
+          id: row.id,
+          expiresAt: row.expiresAt,
+          user: publicUser(row.user),
+        };
       },
-      include: { user: { include: profiles } },
-    });
-    return { id: row.id, expiresAt: row.expiresAt, user: publicUser(row.user) };
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
   async session(id: string, userId: string, now: Date) {
     const row = await this.db.authSession.findFirst({

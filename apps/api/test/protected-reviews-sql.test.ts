@@ -37,7 +37,7 @@ test("protected migration is additive with historical scalar/index preservation,
       "prisma/history/phase26-cancellation.prisma.snapshot",
       "utf8",
     ),
-    current = await readFile("prisma/schema.prisma", "utf8"),
+    current = await readFile("prisma/history/phase26.prisma.snapshot", "utf8"),
     sql = await readFile(
       "prisma/migrations/20261124000000_bidirectional_reviews/migration.sql",
       "utf8",

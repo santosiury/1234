@@ -54,7 +54,16 @@ export class AuthRateGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthRequest>();
     const action = context.getHandler().name;
     const ip = request.ip ?? "unknown";
-    const sensitive = action === "login" || action === "register";
+    const sensitive = [
+      "login",
+      "register",
+      "requestPasswordReset",
+      "resetPassword",
+      "requestEmailVerification",
+      "confirmEmailVerification",
+      "requestPhoneVerification",
+      "confirmPhoneVerification",
+    ].includes(action);
     this.consume(
       `${action}:${ip}`,
       sensitive ? 20 : 120,

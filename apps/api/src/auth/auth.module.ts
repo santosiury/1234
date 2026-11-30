@@ -8,6 +8,16 @@ import { AuthController } from "./auth.controller";
 import { PasswordService } from "./password.service";
 import { AccessGuard } from "./auth.guard";
 import { AuthRateGuard } from "./auth-rate.guard";
+import { IdentityRepository } from "./identity.repository";
+import { PrismaIdentityRepository } from "./prisma-identity.repository";
+import { IdentityDelivery, HttpsIdentityDelivery } from "./identity.delivery";
+import { IdentityService } from "./identity.service";
+import { IdentityController } from "./identity.controller";
+import {
+  RecoveryOutboxRepository,
+  PrismaRecoveryOutboxRepository,
+} from "./identity-recovery.repository";
+import { IdentityRecoveryQueue } from "./identity-recovery.queue";
 @Module({
   imports: [PersistenceModule, JwtModule.register({})],
   providers: [
@@ -15,9 +25,17 @@ import { AuthRateGuard } from "./auth-rate.guard";
     PasswordService,
     AccessGuard,
     AuthRateGuard,
+    IdentityService,
+    IdentityRecoveryQueue,
+    {
+      provide: RecoveryOutboxRepository,
+      useClass: PrismaRecoveryOutboxRepository,
+    },
+    { provide: IdentityRepository, useClass: PrismaIdentityRepository },
+    { provide: IdentityDelivery, useClass: HttpsIdentityDelivery },
     { provide: AuthRepository, useClass: PrismaAuthRepository },
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, IdentityController],
   exports: [AuthService, AccessGuard],
 })
 export class AuthModule {}

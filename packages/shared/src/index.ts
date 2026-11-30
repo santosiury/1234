@@ -4,6 +4,7 @@ import {
 } from "./request-cancellation";
 export * from "./location";
 export * from "./contact";
+export * from "./identity";
 export * from "./request-cancellation";
 export type ExperienceMode = "client" | "provider";
 export interface HealthResponse {
@@ -31,6 +32,9 @@ export interface AuthUser {
   email: string;
   profiles: { client: boolean; provider: boolean };
   contactReady?: boolean;
+  /** Authenticated projection; includes temporarily inactive registered services. */
+  hasProviderServices?: boolean;
+  identityAvailable?: boolean;
 }
 export interface AuthTokens {
   user: AuthUser;
@@ -45,6 +49,7 @@ export interface RegisterInput {
   password: string;
   profiles: ExperienceMode[];
   contact?: import("./contact").ContactInput;
+  registrationVersion?: 2;
 }
 
 // Real catalog contracts. DemoProfessional remains exclusive to the explicit demo.
