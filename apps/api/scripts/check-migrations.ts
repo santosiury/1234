@@ -1,4 +1,5 @@
 import { validateProtectedReviewsMigration } from "./protected-reviews-migration-validation";
+import { validateReviewWindow7dMigration } from "./review-window-7d-migration-validation";
 import { readFile } from "node:fs/promises";
 import { validateCancellationMigration } from "./cancellation-migration-validation";
 import { validateInitialMigration } from "./migration-validation";
@@ -71,6 +72,8 @@ async function main() {
   console.log(
     "Protected review migration contract passed; SQL was NOT executed.",
   );
+  validateReviewWindow7dMigration(await readFile("prisma/migrations/20261129000000_review_window_7_days/migration.sql", "utf8"));
+  console.log("Review-window 7-day migration contract passed; SQL was NOT executed.");
   console.log(
     "Unilateral cancellation migration contract passed; no SQL was executed.",
   );
