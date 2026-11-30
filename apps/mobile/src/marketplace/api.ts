@@ -27,7 +27,7 @@ const messages: Record<string, string> = {
   REVIEW_CLIENT_UPDATE_REQUIRED:
     "Atualize o aplicativo para enviar avaliações com a política protegida.",
   REVIEW_WINDOW_CLOSED:
-    "O prazo de 14 dias para avaliar este serviço terminou.",
+    "O prazo para avaliar este serviço terminou.",
   REVIEW_NOT_ALLOWED:
     "Só é possível avaliar seu próprio atendimento concluído.",
   CLIENT_REQUIRED: "Ative seu perfil cliente para solicitar um serviço.",
