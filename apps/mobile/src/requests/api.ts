@@ -133,6 +133,7 @@ export class RequestsApi {
   constructor(
     private readonly manager: SessionManager,
     private readonly ownerId = manager.state.user?.id,
+    private readonly generation = manager.state.entryRevision ?? 0,
   ) {}
   private call<T>(
     path: string,
@@ -144,18 +145,23 @@ export class RequestsApi {
     return this.manager.request(async (access) => {
       if (signal?.aborted)
         throw new AuthFailure(0, "ABORTED", "Consulta cancelada.");
-      if (this.manager.state.user?.id !== this.ownerId)
-        throw new AuthFailure(
-          403,
-          "ACCOUNT_CHANGED",
-          "A conta mudou. Abra a solicitação novamente.",
-        );
-      return parse(
-        await (signal
-          ? http.request(`requests${path}`, method, body, access, signal)
-          : http.request(`requests${path}`, method, body, access)),
-        check,
-      );
+      const checkSession = () => {
+        if (
+          this.manager.state.user?.id !== this.ownerId ||
+          (this.manager.state.entryRevision ?? 0) !== this.generation
+        )
+          throw new AuthFailure(
+            403,
+            "ACCOUNT_CHANGED",
+            "A conta mudou. Abra a solicitação novamente.",
+          );
+      };
+      checkSession();
+      const response = await (signal
+        ? http.request(`requests${path}`, method, body, access, signal)
+        : http.request(`requests${path}`, method, body, access));
+      checkSession();
+      return parse(response, check);
     });
   }
   create(input: CreateRequestInput) {

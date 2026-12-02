@@ -10,6 +10,7 @@ import * as SecureStore from "expo-secure-store";
 import { randomUUID } from "node:crypto";
 import {
   REQUEST_TRANSITIONS,
+  REQUEST_STATUSES,
   CANCELLATION_REASON_LABELS,
   allowedRequestActions,
   type CreateRequestInput,
@@ -21,6 +22,7 @@ import {
 } from "@omini/shared";
 import { RequestsApi } from "../src/requests/api";
 import { AuthApi, AuthFailure } from "../src/auth/api";
+import { SessionManager } from "../src/auth/session-manager";
 import { MarketplaceHttp } from "../src/marketplace/api";
 import { FakeAuthApi } from "./support/auth-fakes";
 import { routes } from "./support/routes";
@@ -408,6 +410,199 @@ test("client reviews and sends once, provider executes, client reopens then conf
   expect(rows[0].events).toHaveLength(7);
   expect(rows[0].completedAt).not.toBeNull();
   expect(screen.queryByText("Cancelar solicitação")).toBeNull();
+});
+test.each(
+  REQUEST_STATUSES.flatMap((status) =>
+    (["client", "provider"] as const).map((side) => ({ status, side })),
+  ),
+)(
+  "completion buttons follow the API for $side in $status",
+  async ({ status, side }) => {
+    await clientEntry();
+    await openForm();
+    await send();
+    rows[0].status = status;
+    if (side === "provider") await switchAccount(true);
+    await detail();
+    expect(!!screen.queryByRole("button", { name: "Informar conclusão" })).toBe(
+      side === "provider" && status === "IN_PROGRESS",
+    );
+    expect(
+      !!screen.queryByRole("button", { name: "Sim, confirmar conclusão" }),
+    ).toBe(side === "client" && status === "AWAITING_CONFIRMATION");
+    expect(actionCalls).toHaveLength(0);
+  },
+);
+test("the server can withhold proposal even in progress, without a parallel mobile eligibility rule", async () => {
+  await clientEntry();
+  await openForm();
+  await send();
+  rows[0].status = "IN_PROGRESS";
+  forcedActions = ["cancel"];
+  await switchAccount(true);
+  await detail();
+  expect(
+    screen.queryByRole("button", { name: "Informar conclusão" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Cancelar solicitação" }),
+  ).toBeTruthy();
+  expect(actionCalls).toHaveLength(0);
+});
+test("completion proposal needs explicit confirmation and a network retry keeps version/key without duplicate taps", async () => {
+  await clientEntry();
+  await openForm();
+  await send();
+  rows[0].status = "IN_PROGRESS";
+  await switchAccount(true);
+  await detail();
+  const spy = jest
+    .spyOn(RequestsApi.prototype, "act")
+    .mockRejectedValueOnce(
+      new AuthFailure(0, "NETWORK", "Não foi possível confirmar a resposta."),
+    );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Informar conclusão" }),
+  );
+  expect(spy).not.toHaveBeenCalled();
+  await fireEvent.press(
+    screen.getAllByRole("button", { name: "Informar conclusão" }).at(-1)!,
+  );
+  await screen.findByText("Não foi possível confirmar a resposta.");
+  const first = spy.mock.calls[0];
+  await fireEvent.press(
+    screen.getAllByRole("button", { name: "Tentar novamente" }).at(-1)!,
+  );
+  await screen.findByText("Aguardando confirmação");
+  expect(spy.mock.calls[1]).toEqual(first);
+  expect(
+    actionCalls.filter((c) => c.action === "propose-completion"),
+  ).toHaveLength(1);
+  expect(
+    screen.queryByRole("button", { name: "Informar conclusão" }),
+  ).toBeNull();
+  expect(rows[0].completedAt).toBeNull();
+});
+test("a dual-profile provider can switch visual mode without becoming the client participant", async () => {
+  await clientEntry();
+  await openForm();
+  await send();
+  rows[0].status = "IN_PROGRESS";
+  await switchAccount(true);
+  auth.value.profiles.client = true;
+  await fireEvent.press(screen.getByRole("button", { name: "Minha conta" }));
+  await fireEvent.press(screen.getByText("Atualizar conta"));
+  await fireEvent.press(await screen.findByText("Mudar para cliente"));
+  await screen.findByText("De que você precisa hoje?");
+  await testRouter.push(`/client/requests/${rows[0].id}`);
+  await screen.findByRole("header", { name: "Detalhes da solicitação" });
+  expect(
+    await screen.findByRole("button", { name: "Informar conclusão" }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Sim, confirmar conclusão" }),
+  ).toBeNull();
+  expect(actionCalls).toHaveLength(0);
+});
+test.each([false, true])(
+  "late secure journal cleanup cannot notify/navigate a newer login (recovery=%s)",
+  async (recovery) => {
+    const subscription = jest.spyOn(SessionManager.prototype, "subscribe");
+    await clientEntry();
+    const manager = subscription.mock.contexts[0] as SessionManager;
+    await openForm();
+    await fillAndReview();
+    if (recovery) {
+      afterCommitFailure = true;
+      await fireEvent.press(screen.getByText("Enviar solicitação"));
+      await screen.findByText(
+        "Não foi possível confirmar a resposta do envio.",
+      );
+      await fireEvent.press(screen.getByText("Voltar às solicitações"));
+      await fireEvent.press(await screen.findByText("Descartar alterações"));
+      await fireEvent.press(await screen.findByText("Conferir envio pendente"));
+      await screen.findByText("Conferir e retomar envio");
+    }
+    let release!: () => void, started!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const clearing = new Promise<void>((r) => {
+      started = r;
+    });
+    jest.mocked(SecureStore.deleteItemAsync).mockImplementation(async (key) => {
+      if (key === `omini.requests.pending.v1.${clientId}`) {
+        started();
+        await gate;
+      }
+      storage.delete(key);
+    });
+    try {
+      await fireEvent.press(
+        screen.getByText(
+          recovery ? "Conferir e retomar envio" : "Enviar solicitação",
+        ),
+      );
+      await act(async () => {
+        await clearing;
+      });
+      expect(rows).toHaveLength(1);
+      await act(async () => {
+        await manager.logout();
+        await manager.login(auth.value.email, "fixture");
+      });
+      await testRouter.replace("/client");
+      await screen.findByText("De que você precisa hoje?");
+      await act(async () => {
+        release();
+      });
+      expect(screen).toHavePathname("/client");
+      await testRouter.push("/client/requests");
+      expect(screen.queryByText("Solicitação enviada.")).toBeNull();
+    } finally {
+      release();
+    }
+  },
+);
+test("a double tap while creation is pending submits a single request and preserves its stable key", async () => {
+  await clientEntry();
+  await openForm();
+  await fillAndReview();
+  let release!: () => void, started!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const began = new Promise<void>((r) => {
+    started = r;
+  });
+  const original = RequestsApi.prototype.create;
+  const create = jest
+    .spyOn(RequestsApi.prototype, "create")
+    .mockImplementation(async function (this: RequestsApi, input) {
+      started();
+      await gate;
+      return original.call(this, input);
+    });
+  try {
+    const button = screen.getByRole("button", { name: "Enviar solicitação" });
+    await fireEvent.press(button);
+    await act(async () => {
+      await began;
+    });
+    await fireEvent.press(button);
+    expect(create).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      release();
+    });
+    await screen.findByText("Solicitação enviada.");
+    expect(createCalls).toHaveLength(1);
+    expect(rows).toHaveLength(1);
+    expect(createCalls[0].idempotencyKey).toBe(
+      create.mock.calls[0][0].idempotencyKey,
+    );
+  } finally {
+    release();
+  }
 });
 test("provider can cancel after acceptance, and the confirmed status/history survive a failed refresh", async () => {
   await clientEntry();

@@ -101,7 +101,12 @@ export function RequestListScreen({ side }: { side: RequestParticipant }) {
       </ScreenContainer>
     );
   if (!state.user.profiles[side]) return <RequestRoleGate role={side} />;
-  return <RequestList key={`${state.user.id}:${side}`} side={side} />;
+  return (
+    <RequestList
+      key={`${state.user.id}:${state.entryRevision}:${side}`}
+      side={side}
+    />
+  );
 }
 function RequestList({ side }: { side: RequestParticipant }) {
   const { state: session } = useSession();
@@ -306,7 +311,11 @@ export function RequestDetailScreen({ side }: { side: RequestParticipant }) {
       </ScreenContainer>
     );
   return (
-    <RequestDetail key={`${state.user.id}:${id}:${side}`} id={id} side={side} />
+    <RequestDetail
+      key={`${state.user.id}:${state.entryRevision}:${id}:${side}`}
+      id={id}
+      side={side}
+    />
   );
 }
 function RequestDetail({ id, side }: { id: string; side: RequestParticipant }) {

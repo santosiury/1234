@@ -21,7 +21,7 @@ import type {
   UpdateServiceInput,
 } from "@omini/shared";
 import { AuthApi, AuthFailure } from "../src/auth/api";
-import { MarketplaceHttp } from "../src/marketplace/api";
+import { CatalogApi, MarketplaceHttp } from "../src/marketplace/api";
 import { FakeAuthApi } from "./support/auth-fakes";
 import { routes } from "./support/routes";
 const category: CatalogCategory = {
@@ -30,6 +30,7 @@ const category: CatalogCategory = {
   name: "Eletricista",
   isActive: true,
 };
+let categoryRows: CatalogCategory[];
 let auth: FakeAuthApi;
 let profile: ProviderWorkspace;
 let failed = false;
@@ -53,7 +54,9 @@ function published(): PublicProvider[] {
             id: profile.id,
             professionalName: profile.professionalName,
             bio: profile.bio,
-            services: profile.services.filter((s) => s.isActive),
+            services: profile.services.filter(
+              (s) => s.isActive && s.category.isActive,
+            ),
             areas: profile.areas.filter((a) => a.isActive),
           },
         ]
@@ -62,6 +65,7 @@ function published(): PublicProvider[] {
 }
 beforeEach(() => {
   category.isActive = true;
+  categoryRows = [category];
   auth = new FakeAuthApi();
   profile = {
     id: "30000000-0000-4000-8000-000000000001",
@@ -104,7 +108,8 @@ beforeEach(() => {
         path.startsWith("provider/me/reviews")
       )
         return { average: null, total: 0, page: 1, pageSize: 5, items: [] };
-      if (path.startsWith("catalog/categories")) return clone([category]);
+      if (path.startsWith("catalog/categories"))
+        return clone(categoryRows.filter((c) => c.isActive));
       if (path.startsWith("catalog/providers?")) {
         const q = new URL("http://fixture/" + path).searchParams;
         const term = (q.get("q") ?? "").toLowerCase();
@@ -114,8 +119,10 @@ beforeEach(() => {
               p.professionalName.toLowerCase().includes(term) ||
               p.services.some(
                 (s) =>
-                  s.category.name.toLowerCase().includes(term) ||
-                  s.title.toLowerCase().includes(term),
+                  (!q.get("categoryId") ||
+                    s.categoryId === q.get("categoryId")) &&
+                  (s.category.name.toLowerCase().includes(term) ||
+                    s.title.toLowerCase().includes(term)),
               )) &&
             (!q.get("categoryId") ||
               p.services.some((s) => s.categoryId === q.get("categoryId"))) &&
@@ -430,6 +437,187 @@ test("real catalog pagination changes the page without duplicating or mixing dem
   expect(
     await screen.findByLabelText("Ver perfil de Profissional 1"),
   ).toBeTruthy();
+});
+test("a provider with three categories appears once in each search and exposes every active service in details", async () => {
+  completeFixture();
+  categoryRows.push(
+    {
+      ...category,
+      id: "20000000-0000-4000-8000-000000000002",
+      slug: "hidraulica",
+      name: "Encanador",
+    },
+    {
+      ...category,
+      id: "20000000-0000-4000-8000-000000000003",
+      slug: "montagem",
+      name: "Montador",
+    },
+  );
+  profile.services.push(
+    ...categoryRows.slice(1).map((c, i) => ({
+      ...profile.services[0],
+      id: `40000000-0000-4000-8000-00000000000${i + 2}`,
+      categoryId: c.id,
+      category: c,
+      title: i === 0 ? "Troca de torneira" : "Montagem de móveis",
+    })),
+    {
+      ...profile.services[0],
+      id: "40000000-0000-4000-8000-000000000004",
+      title: "Instalação elétrica",
+    },
+  );
+  await publicEntry();
+  for (const c of categoryRows) {
+    await testRouter.push("/client/categories");
+    await fireEvent.press(await screen.findByText(c.name));
+    await screen.findByText("1 profissionais encontrados");
+    expect(
+      screen.getAllByRole("button", { name: "Ver perfil de João Elétrica" }),
+    ).toHaveLength(1);
+    const last = requests
+      .filter((r) => r.path.startsWith("catalog/providers?"))
+      .at(-1)!;
+    expect(
+      new URL("http://fixture/" + last.path).searchParams.get("categoryId"),
+    ).toBe(c.id);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Ver perfil de João Elétrica" }),
+    );
+    await screen.findByRole("header", { name: "Conheça o profissional" });
+    for (const service of profile.services)
+      expect(await screen.findByText(service.title)).toBeTruthy();
+    await testRouter.back();
+  }
+});
+test("changing category resets pagination and preserves combined text/city/state filters", async () => {
+  completeFixture();
+  const electric = published()[0];
+  const plumbing = {
+    ...category,
+    id: "20000000-0000-4000-8000-000000000002",
+    name: "Encanador",
+    slug: "hidraulica",
+  };
+  categoryRows.push(plumbing);
+  profile.isActive = false;
+  extraProviders = Array.from({ length: 11 }, (_, i) => ({
+    ...electric,
+    id: `provider-${i}`,
+    professionalName: `Oficina ${i + 1}`,
+  }));
+  extraProviders.push({
+    ...electric,
+    id: "plumbing-provider",
+    professionalName: "Oficina Hidráulica",
+    services: [
+      {
+        ...electric.services[0],
+        categoryId: plumbing.id,
+        category: plumbing,
+        title: "Troca de torneira",
+      },
+    ],
+  });
+  await publicEntry();
+  await testRouter.push(`/client/search?category=${category.id}`);
+  await screen.findByText("11 profissionais encontrados");
+  await fireEvent.changeText(
+    screen.getByLabelText("Buscar por nome ou serviço"),
+    "Oficina",
+  );
+  await fireEvent.press(screen.getByText("Pesquisar profissionais"));
+  await screen.findByText("11 profissionais encontrados");
+  await fireEvent.press(screen.getByText("Próxima página"));
+  await screen.findByLabelText("Ver perfil de Oficina 11");
+  await act(async () => router.setParams({ category: plumbing.id }));
+  await screen.findByLabelText("Ver perfil de Oficina Hidráulica");
+  expect(
+    screen.getByText("Página 1 · Até 10 resultados por página"),
+  ).toBeTruthy();
+  expect(screen.queryByLabelText("Ver perfil de Oficina 11")).toBeNull();
+  expect(screen.getByText("Próxima página")).toBeDisabled();
+  const query = new URL(
+    "http://fixture/" +
+      requests.filter((r) => r.path.startsWith("catalog/providers?")).at(-1)!
+        .path,
+  ).searchParams;
+  expect(Object.fromEntries(query)).toMatchObject({
+    categoryId: plumbing.id,
+    q: "Oficina",
+    city: "Araranguá",
+    state: "SC",
+    page: "1",
+  });
+});
+test("returning to catalog reloads active services and never keeps an unavailable professional card", async () => {
+  completeFixture();
+  await publicEntry();
+  await testRouter.push(`/client/search?category=${category.id}`);
+  await screen.findByText("1 profissionais encontrados");
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Ver perfil de João Elétrica" }),
+  );
+  await screen.findByText("Reparo elétrico");
+  profile.services[0].isActive = false;
+  await testRouter.back();
+  await screen.findByText("Nenhum profissional encontrado");
+  expect(screen.queryByLabelText("Ver perfil de João Elétrica")).toBeNull();
+  await testRouter.push("/client/categories");
+  profile.services[0].isActive = true;
+  await testRouter.back();
+  await screen.findByLabelText("Ver perfil de João Elétrica");
+});
+test("a late response from the previous category cannot replace the current search", async () => {
+  completeFixture();
+  const plumbing = {
+    ...category,
+    id: "20000000-0000-4000-8000-000000000002",
+    name: "Encanador",
+    slug: "hidraulica",
+  };
+  categoryRows.push(plumbing);
+  const electric = published()[0];
+  extraProviders = [
+    {
+      ...electric,
+      id: "plumbing-provider",
+      professionalName: "Oficina Hidráulica",
+      services: [
+        {
+          ...electric.services[0],
+          categoryId: plumbing.id,
+          category: plumbing,
+          title: "Troca de torneira",
+        },
+      ],
+    },
+  ];
+  await publicEntry();
+  let release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const original = CatalogApi.prototype.providers;
+  jest
+    .spyOn(CatalogApi.prototype, "providers")
+    .mockImplementation(async (query) => {
+      const result = await original.call(new CatalogApi(), query);
+      if (query?.categoryId === category.id) await gate;
+      return result;
+    });
+  await testRouter.push(`/client/search?category=${category.id}`);
+  expect(screen.getByLabelText("Carregando dados")).toBeTruthy();
+  await act(async () => router.setParams({ category: plumbing.id }));
+  await screen.findByLabelText("Ver perfil de Oficina Hidráulica");
+  await act(async () => {
+    release();
+  });
+  expect(screen.queryByLabelText("Ver perfil de João Elétrica")).toBeNull();
+  expect(
+    screen.getAllByRole("button", { name: "Ver perfil de Oficina Hidráulica" }),
+  ).toHaveLength(1);
 });
 test("catalog loading, safe connection failure, retry and empty states are clear", async () => {
   let release!: () => void;
