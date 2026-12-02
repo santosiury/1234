@@ -156,8 +156,9 @@ export class MemoryMarketplaceRepository extends MarketplaceRepository {
             normal(p.professionalName).includes(normal(q.q)) ||
             p.services.some(
               (s) =>
-                normal(s.title).includes(normal(q.q!)) ||
-                normal(s.category.name).includes(normal(q.q!)),
+                (!q.categoryId || s.categoryId === q.categoryId) &&
+                (normal(s.title).includes(normal(q.q!)) ||
+                  normal(s.category.name).includes(normal(q.q!))),
             )) &&
           (!q.categoryId ||
             p.services.some((s) => s.categoryId === q.categoryId)) &&

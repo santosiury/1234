@@ -10,6 +10,7 @@ import type {
   ProviderServiceRecord,
   ProviderWorkspace,
   PublicProvider,
+  ProviderPage,
 } from "@omini/shared";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/configure-app";
@@ -110,6 +111,213 @@ async function fixture() {
   }
   return { app, auth, repo, call, login, complete };
 }
+test("combined text/category cannot match a service in another category; name search remains available", async () => {
+  const f = await fixture();
+  try {
+    const item = await f.complete("Oficina Central");
+    const electric = f.repo.categoryRows[0];
+    const painting = f.repo.categoryRows[1];
+    const response = await f.call(
+      "provider/me/services",
+      "POST",
+      {
+        categoryId: painting.id,
+        title: "Pintura de portões",
+      },
+      item.tokens,
+    );
+    assert.equal(response.status, 201);
+    const search = async (categoryId: string | undefined, q: string) => {
+      const query = new URLSearchParams({ q, city: "ararangua", state: "SC" });
+      if (categoryId) query.set("categoryId", categoryId);
+      const res = await f.call(`catalog/providers?${query}`);
+      assert.equal(res.status, 200);
+      return (await res.json()) as ProviderPage;
+    };
+    assert.equal((await search(painting.id, "portoes")).total, 1);
+    assert.equal((await search(undefined, "portoes")).total, 1);
+    assert.equal((await search(electric.id, "portoes")).total, 0);
+    assert.equal((await search(electric.id, painting.name)).total, 0);
+    assert.equal((await search(electric.id, "CENTRAL")).total, 1);
+    assert.equal((await search(electric.id, "eletrico")).total, 1);
+    assert.equal((await search(electric.id, electric.name)).total, 1);
+    assert.equal((await search(painting.id, painting.name)).total, 1);
+  } finally {
+    await f.app.close();
+  }
+});
+test("three categories and duplicate-category services qualify one public provider, respecting all visibility switches", async () => {
+  const f = await fixture();
+  try {
+    f.repo.categoryRows.push({
+      id: randomUUID(),
+      name: "Montador",
+      slug: "montagem",
+      isActive: true,
+    });
+    const item = await f.complete("João Serviços");
+    const [electric, painting, assembly] = f.repo.categoryRows;
+    const create = async (categoryId: string, title: string) => {
+      const response = await f.call(
+        "provider/me/services",
+        "POST",
+        { categoryId, title },
+        item.tokens,
+      );
+      assert.equal(response.status, 201);
+      return (await response.json()) as ProviderServiceRecord;
+    };
+    const secondElectric = await create(
+      electric.id,
+      "Instalação de disjuntores",
+    );
+    const paint = await create(painting.id, "Pintura de portões");
+    await create(assembly.id, "Montagem de armários");
+    const list = async (categoryId: string) => {
+      const response = await f.call(
+        `catalog/providers?${new URLSearchParams({ categoryId, city: "ARARANGUA", state: "sc" })}`,
+      );
+      assert.equal(response.status, 200);
+      return (await response.json()) as ProviderPage;
+    };
+    for (const c of f.repo.categoryRows) {
+      const page = await list(c.id);
+      assert.equal(page.total, 1);
+      assert.deepEqual(
+        page.items.map((p) => p.id),
+        [item.profile.id],
+      );
+      assert.equal(page.items[0].services.length, 4);
+      assert.deepEqual(Object.keys(page.items[0]).sort(), [
+        "areas",
+        "bio",
+        "id",
+        "professionalName",
+        "services",
+      ]);
+    }
+    const toggle = async (id: string, isActive: boolean) => {
+      assert.equal(
+        (
+          await f.call(
+            `provider/me/services/${id}`,
+            "PATCH",
+            { isActive },
+            item.tokens,
+          )
+        ).status,
+        200,
+      );
+    };
+    await toggle(item.service.id, false);
+    assert.equal((await list(electric.id)).total, 1);
+    await toggle(secondElectric.id, false);
+    assert.equal((await list(electric.id)).total, 0);
+    assert.equal((await list(painting.id)).total, 1);
+    await toggle(secondElectric.id, true);
+    assert.equal((await list(electric.id)).total, 1);
+    painting.isActive = false; // Repository fixture only; never writes SQL.
+    assert.equal((await list(painting.id)).total, 0);
+    const categories = await (await f.call("catalog/categories")).json();
+    assert.ok(!categories.some((c: { id: string }) => c.id === painting.id));
+    const detail = await (
+      await f.call(`catalog/providers/${item.profile.id}`)
+    ).json();
+    assert.ok(!detail.services.some((s: { id: string }) => s.id === paint.id));
+    painting.isActive = true;
+    assert.equal(
+      (
+        await f.call(
+          `provider/me/areas/${item.area.id}`,
+          "PATCH",
+          { isActive: false },
+          item.tokens,
+        )
+      ).status,
+      200,
+    );
+    assert.equal((await list(electric.id)).total, 0);
+    assert.equal(
+      (await f.call(`catalog/providers/${item.profile.id}`)).status,
+      404,
+    );
+    await f.call(
+      `provider/me/areas/${item.area.id}`,
+      "PATCH",
+      { isActive: true },
+      item.tokens,
+    );
+    f.repo.profiles.get(item.tokens.user.id)!.isActive = false;
+    assert.equal((await list(electric.id)).total, 0);
+    f.repo.profiles.get(item.tokens.user.id)!.isActive = true;
+    const storedUser = [...f.auth.users.values()].find(
+      (u) => u.user.id === item.tokens.user.id,
+    )!;
+    storedUser.active = false;
+    assert.equal((await list(electric.id)).total, 0);
+    assert.equal(
+      (await f.call(`catalog/providers/${item.profile.id}`)).status,
+      404,
+    );
+  } finally {
+    await f.app.close();
+  }
+});
+test("multicategory pagination counts unique providers, ties order by ID and treats search metacharacters literally", async () => {
+  const f = await fixture();
+  try {
+    const first = await f.complete("Álvaro Oficina");
+    const second = await f.complete("alvaro oficina");
+    const last = await f.complete("Zélia 50%_[~ Oficina");
+    const electric = f.repo.categoryRows[0];
+    for (const item of [first, second, last]) {
+      await f.call(
+        "provider/me/services",
+        "POST",
+        { categoryId: electric.id, title: "Segundo serviço elétrico" },
+        item.tokens,
+      );
+      await f.call(
+        "provider/me/services",
+        "POST",
+        { categoryId: f.repo.categoryRows[1].id, title: "Pintura" },
+        item.tokens,
+      );
+    }
+    const search = async (extra: Record<string, string>) => {
+      const query = new URLSearchParams({
+        categoryId: electric.id,
+        city: "Ararangua",
+        state: "SC",
+        ...extra,
+      });
+      const res = await f.call(`catalog/providers?${query}`);
+      assert.equal(res.status, 200);
+      return (await res.json()) as ProviderPage;
+    };
+    const pages = await Promise.all(
+      ["1", "2", "3", "4"].map((page) => search({ page, pageSize: "1" })),
+    );
+    assert.ok(pages.every((p) => p.total === 3));
+    const expected = [first.profile.id, second.profile.id]
+      .sort()
+      .concat(last.profile.id);
+    assert.deepEqual(
+      pages.flatMap((p) => p.items.map((v) => v.id)),
+      expected,
+    );
+    assert.equal((await search({ q: "ALVARO" })).total, 2);
+    assert.equal((await search({ q: "50%_[~" })).total, 1);
+    assert.equal((await search({ q: "' OR 1=1 --" })).total, 0);
+    assert.equal(
+      (await search({ q: "Oficina", city: "Outra cidade" })).total,
+      0,
+    );
+    assert.equal((await search({ q: "Oficina", state: "RS" })).total, 0);
+  } finally {
+    await f.app.close();
+  }
+});
 test("account enrollment creates the professional profile without duplicating the user, then persists editable public data", async () => {
   const f = await fixture();
   try {

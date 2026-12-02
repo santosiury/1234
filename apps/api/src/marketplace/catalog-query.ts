@@ -16,8 +16,13 @@ export function catalogWhere(query: ParsedCatalogQuery): Prisma.Sql {
     );
   if (query.q) {
     const pattern = literalPattern(query.q);
+    // The service matching the text must belong to the selected category.
+    // Professional-name matches still qualify through the category EXISTS above.
+    const category = query.categoryId
+      ? Prisma.sql`AND c.[id] = ${query.categoryId}`
+      : Prisma.empty;
     conditions.push(
-      Prisma.sql`(p.[professionalName] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1 AND (s.[title] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR c.[name] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~')))`,
+      Prisma.sql`(p.[professionalName] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1 ${category} AND (s.[title] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR c.[name] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~')))`,
     );
   }
   const area = [Prisma.sql`a.[providerId] = p.[id] AND a.[isActive] = 1`];

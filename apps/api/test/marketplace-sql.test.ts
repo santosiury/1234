@@ -46,10 +46,24 @@ test("SQL catalog query binds every user value, escapes LIKE literals and filter
   assert.match(query.sql, /u\.\[isActive\] = 1/);
   assert.equal(literalPattern("50%_[~"), "%50~%~_~[~~%");
 });
+test("text in service/category is scoped to the selected category in the concrete SQL predicate", () => {
+  const categoryId = randomUUID();
+  const query = catalogWhere(
+    catalogQuerySchema.parse({ categoryId, q: "torneira" }),
+  );
+  const textService = query.sql.slice(query.sql.indexOf("OR EXISTS"));
+  assert.match(textService, /c\.\[id\] = \? AND \(s\.\[title\]/);
+  assert.equal(query.values.filter((v) => v === categoryId).length, 2);
+  const withoutCategory = catalogWhere(
+    catalogQuerySchema.parse({ q: "torneira" }),
+  );
+  assert.ok(!withoutCategory.sql.includes("c.[id] = ?"));
+});
 test("Prisma catalog projects only public fields and restores SQL ordering even when the ORM returns ids in reverse/case variants", async () => {
   const first = randomUUID(),
     second = randomUUID();
   const calls: Prisma.Sql[] = [];
+  let projectionQueries = 0;
   const raw = async (input: TemplateStringsArray, ...values: unknown[]) => {
     const query = Prisma.sql(input, ...values);
     calls.push(query);
@@ -61,6 +75,7 @@ test("Prisma catalog projects only public fields and restores SQL ordering even 
     $queryRaw: raw,
     providerProfile: {
       findMany: async (input: Prisma.ProviderProfileFindManyArgs) => {
+        projectionQueries++;
         const select = input.select!;
         assert.deepEqual(Object.keys(select).sort(), [
           "bio",
@@ -85,7 +100,14 @@ test("Prisma catalog projects only public fields and restores SQL ordering even 
     },
   });
   const result = await repo.list(
-    catalogQuerySchema.parse({ page: 2, pageSize: 2 }),
+    catalogQuerySchema.parse({
+      page: 2,
+      pageSize: 2,
+      q: "INSTALAÇÃO",
+      categoryId: randomUUID(),
+      city: "Araranguá",
+      state: "SC",
+    }),
   );
   assert.deepEqual(
     result.items.map((p) => p.id),
@@ -96,6 +118,39 @@ test("Prisma catalog projects only public fields and restores SQL ordering even 
     /ORDER BY p\.\[professionalName\] COLLATE Latin1_General_100_CI_AI ASC, p\.\[id\] ASC/,
   );
   assert.deepEqual(calls[1].values.slice(-2), [2, 2]);
+  assert.deepEqual(calls[0].values, calls[1].values.slice(0, -2));
+  const predicate = (sql: string) =>
+    sql.slice(sql.indexOf("WHERE ") + 6).split(" ORDER BY ")[0];
+  assert.equal(predicate(calls[0].sql), predicate(calls[1].sql));
+  assert.ok(!calls[1].sql.includes("JOIN [dbo].[ProviderService]"));
+  assert.equal(calls.length, 2);
+  assert.equal(projectionQueries, 1); // One bulk fetch, never one query per provider/service.
+});
+test("empty filtered pages do not issue a public-profile projection query", async () => {
+  let rawQueries = 0;
+  const repo = repository({
+    $queryRaw: async (parts: TemplateStringsArray, ...values: unknown[]) => {
+      rawQueries++;
+      return Prisma.sql(parts, ...values).sql.includes("COUNT(*)")
+        ? [{ total: 0 }]
+        : [];
+    },
+    providerProfile: {
+      findMany: async () => {
+        throw Error("Unnecessary projection query");
+      },
+    },
+  });
+  const result = await repo.list(
+    catalogQuerySchema.parse({
+      categoryId: randomUUID(),
+      q: "inexistente",
+      city: "Araranguá",
+      state: "SC",
+    }),
+  );
+  assert.deepEqual(result, { items: [], total: 0, page: 1, pageSize: 10 });
+  assert.equal(rawQueries, 2);
 });
 test("Prisma ownership is checked transactionally before any service or area update, with no write for foreign ids", async () => {
   const uid = randomUUID(),
