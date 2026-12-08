@@ -13,7 +13,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -29,6 +28,7 @@ import {
 import { useSession } from "../../auth/session";
 import { Header, PrimaryButton, TextButton, ui } from "../../components/ui";
 import { theme } from "../../theme";
+import { KeyboardScroll } from "../../components/KeyboardScroll";
 export function focusNative(
   target: ComponentRef<typeof View> | ComponentRef<typeof Text> | null,
 ) {
@@ -69,9 +69,7 @@ export function FlowDialog({
         accessibilityViewIsModal
       >
         <StatusBar style="dark" />
-        <ScrollView
-          automaticallyAdjustKeyboardInsets
-          keyboardShouldPersistTaps="handled"
+        <KeyboardScroll
           contentContainerStyle={{
             padding: theme.space.md,
             paddingBottom: theme.space.xl,
@@ -96,7 +94,7 @@ export function FlowDialog({
             </Text>
             {children}
           </View>
-        </ScrollView>
+        </KeyboardScroll>
       </SafeAreaView>
     </Modal>
   );
@@ -173,7 +171,7 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
   areas: [
     {
       title: "Como informar onde atendo?",
-      text: 'Toque em "Adicionar área". Informe a cidade e a sigla do estado.',
+      text: 'Toque em "Adicionar área". Busque e selecione o município. O estado será preenchido automaticamente.',
     },
     {
       title: "Atendo toda a cidade",
@@ -190,18 +188,18 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
       text: "Escolha o tipo de trabalho que você faz. Por exemplo: Eletricista.",
     },
     {
-      title: "Nome do serviço",
-      text: 'Use um nome que o cliente entenda, como "Instalação de tomadas".',
+      title: "Serviços oferecidos",
+      text: 'Selecione quantos serviços quiser, inclusive de outras categorias. Se sua especialidade não aparecer, escolha "Outro serviço". Na edição, o nome pode ser alterado individualmente.',
     },
     {
       title: "Descrição opcional",
-      text: "Conte o que está incluído no serviço. Se preferir, deixe em branco. Ao salvar, você volta à lista.",
+      text: "Confira a descrição sugerida de cada serviço. Você pode personalizar ou apagar o texto antes de salvar. Serviços existentes continuam com suas próprias descrições.",
     },
   ],
   "area-form": [
     {
       title: "Cidade e estado",
-      text: "Informe a cidade e a sigla do estado. Por exemplo: Araranguá e SC.",
+      text: "Digite parte do nome e escolha uma sugestão, como Araranguá — SC. A UF é automática. Digitar sem selecionar não confirma o município.",
     },
     {
       title: "Cobertura municipal",
@@ -386,11 +384,11 @@ export function useFormExit(dirty: boolean, busy: boolean, fallback: Href) {
     },
   );
   const leave = () => router.dismissTo(fallback);
-  const finish = () => {
+  const finish = (destination = fallback) => {
     setAllowed(true);
     setLeaving(false);
     disable();
-    router.dismissTo(fallback);
+    router.dismissTo(destination);
   };
   const discard = () => {
     const next = pending.current;

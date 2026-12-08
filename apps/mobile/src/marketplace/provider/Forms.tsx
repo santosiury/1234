@@ -22,6 +22,12 @@ import { useOwnProvider, useProviderApi, useRemote } from "../hooks";
 import { RemoteStatus } from "../components";
 import { ProviderHeader, useFormExit } from "./FlowUI";
 import { useProviderNotice } from "./feedback";
+import { ServiceSelection } from "./ServiceSelection";
+import { CityPicker } from "../../location/CityPicker";
+import {
+  findMunicipality,
+  type Municipality,
+} from "../../location/municipalities";
 const catalog = new CatalogApi();
 const errorMessage = (error: unknown) =>
   error instanceof Error
@@ -51,6 +57,12 @@ export function ServiceFormScreen() {
           description="Volte à lista para escolher um serviço."
         />
       </ScreenContainer>
+    ) : !record ? (
+      <ServiceSelection
+        api={api}
+        categories={result.data.categories}
+        profile={result.data.profile}
+      />
     ) : (
       <ServiceForm
         key={id ?? "new"}
@@ -317,24 +329,37 @@ function AreaForm({
   };
   const [city, setCity] = useState(initial.city);
   const [state, setState] = useState(initial.state);
+  const [cityQuery, setCityQuery] = useState(initial.city);
+  const [municipality, setMunicipality] = useState<Municipality | null>(() =>
+    record
+      ? (findMunicipality(record.city, record.state) ?? {
+          id: `legacy:${record.id}`,
+          city: record.city,
+          state: record.state,
+        })
+      : null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
   const notice = useProviderNotice("areas", false);
   const exit = useFormExit(
-    city !== initial.city || state !== initial.state,
+    city !== initial.city ||
+      state !== initial.state ||
+      cityQuery !== initial.city,
     busy,
     "/provider/areas",
   );
   async function save() {
     if (inFlight.current) return;
     if (
+      !municipality ||
       city.trim().length < 2 ||
       city.trim().length > 100 ||
       state.trim().length !== 2
     ) {
       setError(
-        "Informe a cidade e a sigla do estado. A cobertura inclui todo o município.",
+        "Selecione um município nas sugestões. A UF será preenchida automaticamente.",
       );
       return;
     }
@@ -345,6 +370,9 @@ function AreaForm({
       const input = {
         city: city.trim(),
         state: state.trim().toUpperCase(),
+        ...(/^\d{7}$/.test(municipality!.id)
+          ? { municipalityCode: municipality!.id }
+          : {}),
       };
       if (record) await api.updateArea(record.id, input);
       else await api.createArea(input);
@@ -365,23 +393,15 @@ function AreaForm({
         back
         onBack={exit.leave}
       />
-      <OminiInput
-        label="Cidade"
-        accessibilityLabel="Cidade atendida"
-        value={city}
-        onChangeText={setCity}
-        maxLength={100}
-        editable={!busy}
-      />
-      <OminiInput
-        label="Estado (UF)"
-        accessibilityLabel="Estado atendido"
-        hint="Use a sigla do estado. Ex.: SC."
-        value={state}
-        onChangeText={(value) => setState(value.toUpperCase())}
-        maxLength={2}
-        autoCapitalize="characters"
-        editable={!busy}
+      <CityPicker
+        value={municipality}
+        disabled={busy}
+        onQueryChange={setCityQuery}
+        onChange={(value) => {
+          setMunicipality(value);
+          setCity(value?.city ?? "");
+          setState(value?.state ?? "");
+        }}
       />
       <Text style={ui.small}>Esta cidade será atendida integralmente.</Text>
       {!!error && <Feedback message={error} />}

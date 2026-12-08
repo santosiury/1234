@@ -31,6 +31,7 @@ import {
   catalogQuerySchema,
   idSchema,
   serviceSchema,
+  serviceBatchSchema,
   updateAreaSchema,
   updateProviderSchema,
   updateServiceSchema,
@@ -43,6 +44,12 @@ const serviceProperties = {
   isActive: { type: "boolean" },
 } as const;
 const areaProperties = {
+  municipalityCode: {
+    type: "string",
+    pattern: "^\\d{7}$",
+    description:
+      "Código IBGE opcional de seleção; validado contra cidade/UF e descartado antes da persistência. Compatível com clientes antigos.",
+  },
   city: { ...text(100), minLength: 2 },
   state: { type: "string", pattern: "^[A-Z]{2}$", example: "SC" },
   isActive: { type: "boolean" },
@@ -232,6 +239,50 @@ export class ProviderController {
   @Header("Cache-Control", "no-store")
   services(@CurrentUser() user: AuthUser) {
     return this.service.run(async (repo) => (await repo.own(user.id)).services);
+  }
+  @Post("services/batch")
+  @Header("Cache-Control", "no-store")
+  @ApiOperation({
+    summary:
+      "Cadastrar até 50 serviços atomicamente; repetir categoria/título retorna o cadastro existente sem sobrescrevê-lo.",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["services"],
+      properties: {
+        services: {
+          type: "array",
+          minItems: 1,
+          maxItems: 50,
+          items: {
+            type: "object",
+            required: ["categoryId", "title"],
+            additionalProperties: false,
+            properties: serviceProperties,
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 201,
+    description:
+      "Lote inteiro salvo ou já existente, sem sobrescrever descrições nem reativar serviços pausados.",
+    schema: {
+      type: "object",
+      properties: {
+        items: { type: "array", items: serviceResponse },
+        created: { type: "integer" },
+        existing: { type: "integer" },
+      },
+    },
+  })
+  createServicesBatch(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    return this.service.run((repo) =>
+      repo.createServicesBatch(user.id, parseInput(serviceBatchSchema, body)),
+    );
   }
   @Post("services")
   @ApiResponse({ status: 201, schema: serviceResponse })

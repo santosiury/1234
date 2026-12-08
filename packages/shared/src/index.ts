@@ -117,7 +117,20 @@ export interface CreateServiceInput {
   isActive?: boolean;
 }
 export type UpdateServiceInput = Partial<CreateServiceInput>;
+export interface CreateServicesBatchInput {
+  services: CreateServiceInput[];
+}
+export interface ServicesBatchResult {
+  items: ProviderServiceRecord[];
+  created: number;
+  existing: number;
+}
+export function serviceIdentity(categoryId: string, title: string) {
+  return `${categoryId.toLowerCase()}:${title.trim().normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR")}`;
+}
 export interface CreateAreaInput {
+  /** Validated selection hint; not persisted. Legacy clients may omit it. */
+  municipalityCode?: string;
   city: string;
   state: string;
   /** @deprecated Accepted only for older clients; ignored by coverage. */
@@ -317,3 +330,5 @@ export interface ReviewsPage {
 }
 
 export * from "./reputation";
+export * from "./password-policy";
+export * from "./municipality-catalog";

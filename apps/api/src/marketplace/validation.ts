@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  serviceIdentity,
+  municipalityById,
+  normalizedCity,
+} from "@omini/shared";
 export const idSchema = z.string().uuid();
 const name = (max: number) =>
   z
@@ -38,8 +43,24 @@ export const serviceSchema = z
 export const updateServiceSchema = serviceSchema
   .partial()
   .refine((v) => Object.keys(v).length > 0);
+export const serviceBatchSchema = z
+  .object({ services: z.array(serviceSchema).min(1).max(50) })
+  .strict()
+  .refine(
+    (v) =>
+      new Set(v.services.map((s) => serviceIdentity(s.categoryId, s.title)))
+        .size === v.services.length,
+    {
+      path: ["services"],
+      message: "Selecione cada serviço apenas uma vez.",
+    },
+  );
 const legacyAreaSchema = z
   .object({
+    municipalityCode: z
+      .string()
+      .regex(/^\d{7}$/)
+      .optional(),
     city: name(100),
     state,
     neighborhood: z
@@ -58,11 +79,40 @@ function stripNeighborhood<T extends { neighborhood?: unknown }>(
   delete copy.neighborhood;
   return copy;
 }
-export const areaSchema = legacyAreaSchema.transform(stripNeighborhood);
+function validateMunicipality(
+  value: { municipalityCode?: string; city?: string; state?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (!value.municipalityCode) return;
+  const town = municipalityById(value.municipalityCode);
+  if (
+    !town ||
+    value.city === undefined ||
+    value.state === undefined ||
+    normalizedCity(value.city) !== normalizedCity(town.city) ||
+    value.state !== town.state
+  )
+    ctx.addIssue({
+      code: "custom",
+      path: ["city"],
+      message: "Selecione o município e a UF correspondentes.",
+    });
+}
+function stripAreaHints<
+  T extends { municipalityCode?: string; neighborhood?: string },
+>(value: T) {
+  const { municipalityCode: _code, ...rest } = stripNeighborhood(value);
+  const town = _code ? municipalityById(_code) : null;
+  return town ? { ...rest, city: town.city, state: town.state } : rest;
+}
+export const areaSchema = legacyAreaSchema
+  .superRefine(validateMunicipality)
+  .transform(stripAreaHints);
 export const updateAreaSchema = legacyAreaSchema
   .partial()
   .refine((v) => Object.keys(v).some((key) => key !== "neighborhood"))
-  .transform(stripNeighborhood);
+  .superRefine(validateMunicipality)
+  .transform(stripAreaHints);
 const optionalText = (max: number) =>
   z
     .string()

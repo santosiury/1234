@@ -313,7 +313,7 @@ async function fillAndReview() {
 async function send() {
   await fillAndReview();
   await fireEvent.press(screen.getByText("Enviar solicitação"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
 }
 async function detail() {
   await fireEvent.press(
@@ -776,7 +776,7 @@ test("uncertain committed creation is recovered from secure storage without a se
   await fireEvent.press(await screen.findByText("Descartar alterações"));
   await fireEvent.press(await screen.findByText("Conferir envio pendente"));
   await fireEvent.press(await screen.findByText("Conferir e retomar envio"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
   expect(rows).toHaveLength(1);
   expect(createCalls).toHaveLength(1);
   expect(
@@ -805,7 +805,7 @@ test("secure storage failure blocks sending and session expiration recovers the 
   auth.failRefresh = null;
   await login();
   await fireEvent.press(await screen.findByText("Conferir e retomar envio"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
   expect(rows).toHaveLength(1);
 });
 test("status filters, refresh and request detail native back keep professional footer and dashboard hierarchy", async () => {
@@ -902,7 +902,7 @@ test("missing search context presents only deduplicated active served cities and
   await fireEvent.press(screen.getByText("Revisar solicitação"));
   expect(await screen.findByText("Atendimento em Sombrio, SC")).toBeTruthy();
   await fireEvent.press(screen.getByText("Enviar solicitação"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
   expect(createCalls[0]).toMatchObject({ city: "Sombrio", state: "SC" });
   expect(createCalls[0]).not.toHaveProperty("neighborhood");
 });
@@ -963,10 +963,38 @@ test("legacy pending payload is read without mutation or automatic submission an
   expect(createCalls).toHaveLength(0);
   expect(storage).toEqual(before);
   await fireEvent.press(screen.getByText("Conferir e retomar envio"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
   expect(createCalls).toEqual([input]);
   expect(rows).toHaveLength(1);
   rows[0].neighborhood = "Polícia rodoviária";
   await detail();
   expect(screen.queryByText(/Polícia rodoviária/)).toBeNull();
+});
+
+test("sent feedback is dismissible without cancellation and opens only the newly created request", async () => {
+  await clientEntry();
+  await openForm();
+  await send();
+  expect(screen.queryByText("Fechar confirmação")).toBeNull();
+  expect(
+    screen.getByText(
+      "Seu pedido foi enviado ao profissional. Você poderá acompanhar as atualizações em Suas solicitações.",
+    ),
+  ).toBeTruthy();
+  const id = rows[0].id;
+  await fireEvent.press(screen.getByRole("button", { name: "Entendi" }));
+  expect(screen.queryByText("Solicitação enviada!")).toBeNull();
+  expect(rows[0].status).toBe("REQUESTED");
+  expect(actionCalls).toHaveLength(0);
+  await testRouter.push("/client");
+  await openForm();
+  await send();
+  const second = rows[1].id;
+  expect(second).not.toBe(id);
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Ver solicitação" }),
+  );
+  await screen.findByRole("header", { name: "Detalhes da solicitação" });
+  expect(screen).toHavePathname(`/client/requests/${second}`);
+  expect(actionCalls).toHaveLength(0);
 });

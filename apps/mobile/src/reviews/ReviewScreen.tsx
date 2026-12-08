@@ -132,11 +132,10 @@ function ReviewForm({ id, side }: { id: string; side: "client" | "provider" }) {
       <RemoteStatus {...result} />
       {submissionBlocked ? null : existing ? (
         <View style={ui.card}>
-          <Text style={ui.section}>
-            {existing.protected
-              ? "Sua avaliação foi recebida"
-              : "Sua avaliação já foi publicada"}
-          </Text>
+          <Text style={ui.section}>Sua avaliação foi registrada</Text>
+          {existing.protected && (
+            <Text style={ui.small}>Sua avaliação está protegida</Text>
+          )}
           <Text style={ui.text}>{existing.rating} ⭐</Text>
           {!!existing.comment && (
             <Text style={ui.text}>{existing.comment}</Text>

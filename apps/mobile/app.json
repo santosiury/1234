@@ -36,7 +36,8 @@
       "bundleIdentifier": "com.omini.app"
     },
     "android": {
-      "package": "com.omini.app"
+      "package": "com.omini.app",
+      "softwareKeyboardLayoutMode": "resize"
     },
     "experiments": {
       "typedRoutes": true

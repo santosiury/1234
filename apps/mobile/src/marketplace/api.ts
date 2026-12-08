@@ -4,6 +4,8 @@ import type {
   CatalogQuery,
   CreateAreaInput,
   CreateServiceInput,
+  CreateServicesBatchInput,
+  ServicesBatchResult,
   ProviderAreaRecord,
   ProviderPage,
   ProviderServiceRecord,
@@ -262,19 +264,39 @@ export class CatalogApi {
   }
 }
 export class ProviderApi {
-  constructor(private readonly session: SessionManager) {}
+  constructor(
+    private readonly session: SessionManager,
+    private readonly owner = session.state.user?.id,
+    private readonly generation = session.state.entryRevision ?? 0,
+  ) {}
   private call<T>(
     path: string,
     valid: (v: unknown) => v is T,
     method = "GET",
     body?: unknown,
   ) {
-    return this.session.request(async (access) =>
-      parse(
-        await http.request(`provider/me${path}`, method, body, access),
-        valid,
-      ),
-    );
+    return this.session.request(async (access) => {
+      const check = () => {
+        if (
+          this.session.state.user?.id !== this.owner ||
+          (this.session.state.entryRevision ?? 0) !== this.generation
+        )
+          throw new AuthFailure(
+            403,
+            "ACCOUNT_CHANGED",
+            "A conta mudou. Abra o cadastro novamente.",
+          );
+      };
+      check();
+      const value = await http.request(
+        `provider/me${path}`,
+        method,
+        body,
+        access,
+      );
+      check();
+      return parse(value, valid);
+    });
   }
   async me() {
     const result = await this.call("", workspace);
@@ -286,6 +308,29 @@ export class ProviderApi {
   }
   createService(input: CreateServiceInput) {
     return this.call("/services", service, "POST", input);
+  }
+  createServicesBatch(input: CreateServicesBatchInput) {
+    return this.call(
+      "/services/batch",
+      (v): v is ServicesBatchResult => {
+        if (
+          !record(v) ||
+          !Array.isArray(v.items) ||
+          v.items.length > 50 ||
+          !v.items.every(service)
+        )
+          return false;
+        return (
+          Number.isSafeInteger(v.created) &&
+          Number(v.created) >= 0 &&
+          Number.isSafeInteger(v.existing) &&
+          Number(v.existing) >= 0 &&
+          Number(v.created) + Number(v.existing) === v.items.length
+        );
+      },
+      "POST",
+      input,
+    );
   }
   updateService(id: string, input: UpdateServiceInput) {
     return this.call(

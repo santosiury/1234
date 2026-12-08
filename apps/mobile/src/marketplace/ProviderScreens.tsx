@@ -184,7 +184,7 @@ export function ProviderServices() {
       />
       {!!notice.message && <Feedback message={notice.message} error={false} />}
       <RemoteStatus {...result} />
-      {notice.message === "Serviço salvo." &&
+      {["Serviço salvo.", "Serviços salvos."].includes(notice.message) &&
         result.data &&
         result.data.services.some(
           (service) => service.isActive && service.category.isActive,

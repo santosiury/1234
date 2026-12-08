@@ -18,7 +18,7 @@ const messages: Record<string, string> = {
   INVALID_CREDENTIALS: "E-mail ou senha inválidos.",
   SESSION_EXPIRED: "Sua sessão expirou. Entre novamente.",
   VALIDATION_ERROR:
-    "Confira os dados. Use uma senha entre 12 e 128 caracteres.",
+    "Confira os dados. Para uma nova senha, use de 8 a 128 caracteres e evite senhas comuns.",
   TOO_MANY_ATTEMPTS: "Muitas tentativas. Aguarde antes de tentar novamente.",
   CONTACT_REQUIRED:
     "Atualize o celular e autorize seu compartilhamento em Minha conta antes de ativar o perfil cliente.",

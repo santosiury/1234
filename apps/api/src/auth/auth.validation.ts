@@ -15,6 +15,7 @@ export const contactSchema = z
   })
   .strict();
 import { ApiError } from "../api-error";
+import { newPasswordProblem } from "./password-policy";
 export const emailSchema = z.string().transform((value, ctx) => {
   const email = normalizeAccountEmail(value);
   if (!email) {
@@ -25,7 +26,10 @@ export const emailSchema = z.string().transform((value, ctx) => {
 });
 export const roleSchema = z.enum(["client", "provider"]);
 export const profileSchema = z.object({ role: roleSchema }).strict();
-export const passwordSchema = z.string().min(12).max(128).regex(/\S/);
+export const passwordSchema = z.string().superRefine((value, ctx) => {
+  const problem = newPasswordProblem(value);
+  if (problem) ctx.addIssue({ code: "custom", message: problem });
+});
 export const registerSchema = z
   .object({
     registrationVersion: z.literal(2).optional(),

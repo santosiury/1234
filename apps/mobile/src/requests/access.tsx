@@ -22,7 +22,10 @@ const errorMessage = (error: unknown) =>
     : "Não foi possível concluir. Tente novamente.";
 export function useRequestsApi() {
   const { manager, state } = useSession();
-  return useMemo(() => new RequestsApi(manager), [manager, state.user?.id]);
+  return useMemo(
+    () => new RequestsApi(manager),
+    [manager, state.user?.id, state.entryRevision],
+  );
 }
 
 function listPath(side: RequestParticipant) {

@@ -30,9 +30,11 @@ export function RequestReviewPanel({
       {r ? (
         <>
           <Text style={ui.text}>
-            {r.protected ? "Avaliação recebida" : "Avaliação publicada"} ·{" "}
-            {r.rating} ⭐
+            Sua avaliação foi registrada · {r.rating} ⭐
           </Text>
+          {r.protected && (
+            <Text style={ui.small}>Sua avaliação está protegida</Text>
+          )}
           <Text style={ui.small}>
             {new Date(r.createdAt).toLocaleDateString("pt-BR")}
           </Text>

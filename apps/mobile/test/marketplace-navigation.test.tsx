@@ -19,9 +19,10 @@ import type {
   UpdateAreaInput,
   UpdateProviderInput,
   UpdateServiceInput,
+  CreateServicesBatchInput,
 } from "@omini/shared";
 import { AuthApi, AuthFailure } from "../src/auth/api";
-import { MarketplaceHttp } from "../src/marketplace/api";
+import { MarketplaceHttp, ProviderApi } from "../src/marketplace/api";
 import { FakeAuthApi } from "./support/auth-fakes";
 import { routes } from "./support/routes";
 const category: CatalogCategory = {
@@ -30,6 +31,7 @@ const category: CatalogCategory = {
   name: "Eletricista",
   isActive: true,
 };
+let availableCategories: CatalogCategory[];
 let auth: FakeAuthApi;
 let profile: ProviderWorkspace;
 let failed = false;
@@ -62,6 +64,7 @@ function published(): PublicProvider[] {
 }
 beforeEach(() => {
   category.isActive = true;
+  availableCategories = [category];
   auth = new FakeAuthApi();
   profile = {
     id: "30000000-0000-4000-8000-000000000001",
@@ -104,7 +107,8 @@ beforeEach(() => {
         path.startsWith("provider/me/reviews")
       )
         return { average: null, total: 0, page: 1, pageSize: 5, items: [] };
-      if (path.startsWith("catalog/categories")) return clone([category]);
+      if (path.startsWith("catalog/categories"))
+        return clone(availableCategories);
       if (path.startsWith("catalog/providers?")) {
         const q = new URL("http://fixture/" + path).searchParams;
         const term = (q.get("q") ?? "").toLowerCase();
@@ -149,6 +153,27 @@ beforeEach(() => {
         if (method === "PATCH")
           Object.assign(profile, body as UpdateProviderInput);
         return clone(profile);
+      }
+      if (path === "provider/me/services/batch" && method === "POST") {
+        const input = body as CreateServicesBatchInput;
+        let created = 0;
+        const items = input.services.map((s) => {
+          const existing = profile.services.find(
+            (v) => v.categoryId === s.categoryId && v.title === s.title,
+          );
+          if (existing) return existing;
+          const value = {
+            ...s,
+            id: `40000000-0000-4000-8000-${String(profile.services.length + 1).padStart(12, "0")}`,
+            description: s.description ?? null,
+            isActive: true,
+            category: availableCategories.find((c) => c.id === s.categoryId)!,
+          };
+          profile.services.push(value);
+          created++;
+          return value;
+        });
+        return clone({ items, created, existing: items.length - created });
       }
       if (path === "provider/me/services" && method === "POST") {
         const input = body as CreateServiceInput;
@@ -235,6 +260,61 @@ function completeFixture() {
   ];
 }
 
+async function customServiceForm() {
+  if (!screen.queryByLabelText("Título do serviço")) {
+    await fireEvent.press(
+      await screen.findByRole("radio", { name: "Eletricista" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Escolher serviços" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Outro serviço" }),
+    );
+  }
+  return screen.findByLabelText("Título do serviço");
+}
+function serviceSaveButton() {
+  return (
+    screen.queryByRole("button", { name: "Salvar serviço" }) ??
+    screen.getByRole("button", { name: "Salvar serviços selecionados" })
+  );
+}
+async function prepareServiceSelection() {
+  if (screen.queryByRole("button", { name: "Adicionar à seleção" })) {
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Adicionar à seleção" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Revisar descrições" }),
+    );
+  }
+}
+async function saveService() {
+  await prepareServiceSelection();
+  await fireEvent.press(serviceSaveButton());
+}
+async function serviceSaved() {
+  const message = await screen.findByText(/^Serviços? salvos?\.$/);
+  const list = screen.queryByRole("button", { name: "Ver meus serviços" });
+  if (list) await fireEvent.press(list);
+  return message;
+}
+async function selectTypedCity(state: string) {
+  const city = screen.getByLabelText("Cidade atendida").props.value;
+  await fireEvent.press(
+    await screen.findByRole("button", { name: `${city} — ${state}` }),
+  );
+}
+async function saveArea() {
+  const picker = screen.getByLabelText("Cidade atendida");
+  const candidate = screen.queryByRole("button", {
+    name: `${picker.props.value} — SC`,
+  });
+  if (candidate) await fireEvent.press(candidate);
+  await fireEvent.press(screen.getByRole("button", { name: "Salvar área" }));
+}
+
 test("real forms enroll one provider, save profile/service/area, edit and deactivate data, then another client finds it", async () => {
   await renderRouter(routes, { initialUrl: "/login" });
   await screen.findByText("Que bom ter você aqui");
@@ -269,16 +349,16 @@ test("real forms enroll one provider, save profile/service/area, edit and deacti
     screen.getByLabelText("Cidade atendida"),
     "Araranguá",
   );
-  await fireEvent.changeText(screen.getByLabelText("Estado atendido"), "SC");
+  await selectTypedCity("SC");
   expect(screen.queryByLabelText("Bairro atendido")).toBeNull();
-  await fireEvent.press(screen.getByText("Salvar área"));
+  await saveArea();
   await screen.findByText("Área de atendimento salva.");
   await testRouter.push("/provider/services");
   await screen.findByText("Seu primeiro serviço começa aqui");
   expect(screen.queryByLabelText("Título do serviço")).toBeNull();
   await fireEvent.press(screen.getByText("Adicionar serviço"));
-  await screen.findByLabelText("Título do serviço");
-  await fireEvent.press(screen.getByRole("radio", { name: "Eletricista" }));
+  await customServiceForm();
+  await customServiceForm();
   await fireEvent.changeText(
     screen.getByLabelText("Título do serviço"),
     "Reparo elétrico",
@@ -287,15 +367,15 @@ test("real forms enroll one provider, save profile/service/area, edit and deacti
     screen.getByLabelText("Descrição do serviço"),
     "Instalações residenciais.",
   );
-  await fireEvent.press(screen.getByText("Salvar serviço"));
-  await screen.findByText("Serviço salvo.");
+  await saveService();
+  await serviceSaved();
   await fireEvent.press(
     await screen.findByRole("button", {
       name: /^Gerenciar serviço Reparo elétrico/,
     }),
   );
   await fireEvent.press(screen.getByRole("button", { name: "Editar serviço" }));
-  await screen.findByLabelText("Título do serviço");
+  await customServiceForm();
   expect(screen.getByLabelText("Descrição do serviço")).toHaveDisplayValue(
     "Instalações residenciais.",
   );
@@ -303,8 +383,8 @@ test("real forms enroll one provider, save profile/service/area, edit and deacti
     screen.getByLabelText("Título do serviço"),
     "Instalações elétricas",
   );
-  await fireEvent.press(screen.getByText("Salvar serviço"));
-  await screen.findByText("Serviço salvo.");
+  await saveService();
+  await serviceSaved();
   await fireEvent.press(
     await screen.findByRole("button", {
       name: /^Gerenciar serviço Instalações elétricas/,
@@ -468,23 +548,18 @@ test("provider validation avoids writes and expired private sessions return to t
   await testRouter.push("/provider/services");
   await screen.findByText("Seu primeiro serviço começa aqui");
   await fireEvent.press(screen.getByText("Adicionar serviço"));
-  await fireEvent.press(
-    await screen.findByRole("button", { name: "Salvar serviço" }),
-  );
   expect(
-    await screen.findByText(
-      "Escolha uma categoria e informe um nome de 2 a 120 caracteres. A descrição aceita até 1000.",
-    ),
-  ).toBeTruthy();
+    await screen.findByRole("button", { name: "Escolher serviços" }),
+  ).toBeDisabled();
   expect(profile.services).toHaveLength(0);
-  await fireEvent.press(screen.getByRole("radio", { name: "Eletricista" }));
+  await customServiceForm();
   await fireEvent.changeText(
     screen.getByLabelText("Título do serviço"),
     "Reparo elétrico",
   );
   auth.forceUnauthorized = true;
   auth.failRefresh = new AuthFailure(401, "SESSION_EXPIRED", "Expired");
-  await fireEvent.press(screen.getByRole("button", { name: "Salvar serviço" }));
+  await saveService();
   expect(
     await screen.findByText("Sua sessão expirou. Entre novamente."),
   ).toBeTruthy();
@@ -573,7 +648,7 @@ test("contextual help remains available before and after first setup and closes 
     expect(screen.getByText(title)).toBeTruthy();
   await fireEvent.press(screen.getByText("Entendi"));
   await fireEvent.press(screen.getByText("Adicionar serviço"));
-  await screen.findByLabelText("Título do serviço");
+  await customServiceForm();
   await fireEvent.changeText(
     screen.getByLabelText("Título do serviço"),
     "Troca de tomadas",
@@ -598,7 +673,7 @@ test("modified forms preserve drafts on back/cancel and discard only after expli
   await servicesList();
   expect(screen.queryByLabelText("Título do serviço")).toBeNull();
   await fireEvent.press(screen.getByText("Adicionar serviço"));
-  await screen.findByLabelText("Título do serviço");
+  await customServiceForm();
   await fireEvent.changeText(
     screen.getByLabelText("Título do serviço"),
     "Rascunho de instalação",
@@ -614,9 +689,7 @@ test("modified forms preserve drafts on back/cancel and discard only after expli
   await screen.findByText("Seu primeiro serviço começa aqui");
   expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
   await fireEvent.press(screen.getByText("Adicionar serviço"));
-  expect(await screen.findByLabelText("Título do serviço")).toHaveDisplayValue(
-    "",
-  );
+  expect(await customServiceForm()).toHaveDisplayValue("");
   await fireEvent.press(screen.getByText("Cancelar"));
   expect(
     await screen.findByText("Seu primeiro serviço começa aqui"),
@@ -678,7 +751,7 @@ test("area management edits a saved record, supports whole-city coverage and kee
   expect(
     screen.getByText("Esta cidade será atendida integralmente."),
   ).toBeTruthy();
-  await fireEvent.press(screen.getByText("Salvar área"));
+  await saveArea();
   await screen.findByText("Área de atendimento salva.");
   expect(await screen.findByText("Atendimento em toda a cidade")).toBeTruthy();
   expect(profile.areas).toHaveLength(1);
@@ -698,38 +771,37 @@ test("form loading/retry/errors are clear and failed saves preserve the typed dr
   expect(screen.getByRole("button", { name: "Ajuda" })).toBeTruthy();
   failed = false;
   await fireEvent.press(screen.getByText("Tentar novamente"));
-  await screen.findByLabelText("Título do serviço");
-  await fireEvent.press(screen.getByRole("radio", { name: "Eletricista" }));
+  await customServiceForm();
+  await customServiceForm();
   await fireEvent.changeText(
     screen.getByLabelText("Título do serviço"),
     "Serviço que não pode ser perdido",
   );
   failed = true;
-  await fireEvent.press(screen.getByText("Salvar serviço"));
+  await saveService();
   await screen.findByText("Não foi possível conectar ao catálogo.");
-  expect(screen.getByLabelText("Título do serviço")).toHaveDisplayValue(
-    "Serviço que não pode ser perdido",
-  );
+  expect(screen.getByText("Serviço que não pode ser perdido")).toBeTruthy();
   expect(profile.services).toHaveLength(0);
-  expect(screen.getByRole("button", { name: "Salvar serviço" })).toBeEnabled();
+  expect(serviceSaveButton()).toBeEnabled();
 });
 test("saving prevents duplicate submissions and leaving while the request is pending", async () => {
   await providerEntry();
   await servicesList();
   await fireEvent.press(screen.getByText("Adicionar serviço"));
-  await screen.findByLabelText("Título do serviço");
-  await fireEvent.press(screen.getByRole("radio", { name: "Eletricista" }));
+  await customServiceForm();
+  await customServiceForm();
   await fireEvent.changeText(
     screen.getByLabelText("Título do serviço"),
     "Instalação de tomadas",
   );
+  await prepareServiceSelection();
   let release!: () => void;
   block = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await fireEvent.press(screen.getByText("Salvar serviço"));
-  expect(screen.getByRole("button", { name: "Salvar serviço" })).toBeDisabled();
-  await fireEvent.press(screen.getByText("Salvar serviço"));
+  await saveService();
+  expect(serviceSaveButton()).toBeDisabled();
+  await saveService();
   await fireEvent.press(screen.getByLabelText("Voltar"));
   await screen.findByText("Salvando alterações");
   expect(screen.queryByText("Descartar alterações")).toBeNull();
@@ -737,10 +809,10 @@ test("saving prevents duplicate submissions and leaving while the request is pen
   await act(async () => {
     release();
   });
-  await screen.findByText("Serviço salvo.");
+  await serviceSaved();
   expect(
     requests.filter(
-      (r) => r.method === "POST" && r.path === "provider/me/services",
+      (r) => r.method === "POST" && r.path === "provider/me/services/batch",
     ),
   ).toHaveLength(1);
   expect(profile.services).toHaveLength(1);
@@ -763,13 +835,14 @@ test("the first service leads to coverage and back to the completed professional
   await fireEvent.press(
     await screen.findByRole("button", { name: "Adicionar serviço" }),
   );
-  await screen.findByLabelText("Título do serviço");
-  await fireEvent.press(screen.getByRole("radio", { name: "Eletricista" }));
+  await customServiceForm();
+  await customServiceForm();
   await fireEvent.changeText(
     screen.getByLabelText("Título do serviço"),
     "Instalação de tomadas",
   );
-  await fireEvent.press(screen.getByText("Salvar serviço"));
+  await saveService();
+  await serviceSaved();
   await fireEvent.press(await screen.findByText("Continuar: onde atendo"));
   await screen.findByLabelText("Cidade atendida");
   expect(screen.queryByLabelText("Bairro atendido")).toBeNull();
@@ -777,8 +850,8 @@ test("the first service leads to coverage and back to the completed professional
     screen.getByLabelText("Cidade atendida"),
     "Araranguá",
   );
-  await fireEvent.changeText(screen.getByLabelText("Estado atendido"), "SC");
-  await fireEvent.press(screen.getByText("Salvar área"));
+  await selectTypedCity("SC");
+  await saveArea();
   expect(screen.queryByRole("button", { name: "Ver meu painel" })).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Painel" }));
   expect(
@@ -844,17 +917,13 @@ test.each(["services", "profile", "areas"] as const)(
       await fireEvent.press(
         screen.getByRole("button", { name: "Adicionar serviço" }),
       );
-      await fireEvent.press(
-        await screen.findByRole("radio", { name: "Eletricista" }),
-      );
+      await customServiceForm();
       await fireEvent.changeText(
         screen.getByLabelText("Título do serviço"),
         "Instalação de tomadas",
       );
-      await fireEvent.press(
-        screen.getByRole("button", { name: "Salvar serviço" }),
-      );
-      await screen.findByText("Serviço salvo.");
+      await saveService();
+      await serviceSaved();
       expect(profile.services).toHaveLength(1);
     } else if (section === "profile") {
       await fireEvent.press(
@@ -879,13 +948,8 @@ test.each(["services", "profile", "areas"] as const)(
         screen.getByLabelText("Cidade atendida"),
         "Araranguá",
       );
-      await fireEvent.changeText(
-        screen.getByLabelText("Estado atendido"),
-        "SC",
-      );
-      await fireEvent.press(
-        screen.getByRole("button", { name: "Salvar área" }),
-      );
+      await selectTypedCity("SC");
+      await saveArea();
       await screen.findByText("Área de atendimento salva.");
       expect(profile.areas).toHaveLength(1);
     }
@@ -1024,7 +1088,8 @@ test.each(directProviderRoutes)(
             : section === "Meu perfil"
               ? "Nome profissional"
               : "Cidade atendida";
-        await screen.findByLabelText(label);
+        if (label === "Título do serviço") await customServiceForm();
+        else await screen.findByLabelText(label);
         if (path.includes("?id="))
           expect(screen.getByLabelText(label)).toHaveDisplayValue(
             section === "Meus serviços" ? "Reparo elétrico" : "Araranguá",
@@ -1051,7 +1116,7 @@ test("native back and dashboard dismissal both protect a dirty form until discar
   await providerEntry();
   await servicesList();
   await fireEvent.press(screen.getByText("Adicionar serviço"));
-  await screen.findByLabelText("Título do serviço");
+  await customServiceForm();
   await fireEvent.changeText(
     screen.getByLabelText("Título do serviço"),
     "Rascunho protegido",
@@ -1077,22 +1142,21 @@ test("continuing from the first service to coverage replaces the section so back
   await fireEvent.press(
     await screen.findByRole("button", { name: "Adicionar serviço" }),
   );
-  await fireEvent.press(
-    await screen.findByRole("radio", { name: "Eletricista" }),
-  );
+  await customServiceForm();
   await fireEvent.changeText(
     screen.getByLabelText("Título do serviço"),
     "Instalação de tomadas",
   );
-  await fireEvent.press(screen.getByRole("button", { name: "Salvar serviço" }));
+  await saveService();
+  await serviceSaved();
   await fireEvent.press(await screen.findByText("Continuar: onde atendo"));
   await screen.findByLabelText("Cidade atendida");
   await fireEvent.changeText(
     screen.getByLabelText("Cidade atendida"),
     "Araranguá",
   );
-  await fireEvent.changeText(screen.getByLabelText("Estado atendido"), "SC");
-  await fireEvent.press(screen.getByRole("button", { name: "Salvar área" }));
+  await selectTypedCity("SC");
+  await saveArea();
   await screen.findByText("Área de atendimento salva.");
   expect(screen).toHavePathname("/provider/areas");
   await nativeBack();
@@ -1217,7 +1281,8 @@ test("all professional forms hide bottom navigation and restore it when canceled
     await fireEvent.press(
       await screen.findByRole("button", { name: item.open }),
     );
-    await screen.findByLabelText(item.label);
+    if (item.label === "Título do serviço") await customServiceForm();
+    else await screen.findByLabelText(item.label);
     expect(
       screen.queryByLabelText("Navegação do espaço profissional"),
     ).toBeNull();
@@ -1325,4 +1390,255 @@ test("legacy districts render as one active municipality and deactivate/reactiva
   ]);
   await fireEvent.press(screen.getByRole("button", { name: "Painel" }));
   await screen.findByRole("header", { name: "Meu espaço profissional" });
+});
+
+test("multiple categories and specialties keep editable descriptions and save once as separate services", async () => {
+  availableCategories.push({
+    id: "20000000-0000-4000-8000-000000000002",
+    name: "Encanador",
+    slug: "hidraulica",
+    isActive: true,
+  });
+  await providerEntry();
+  await servicesList();
+  await fireEvent.press(screen.getByText("Adicionar serviço"));
+  await fireEvent.press(
+    await screen.findByRole("radio", { name: "Eletricista" }),
+  );
+  await fireEvent.press(screen.getByText("Escolher serviços"));
+  for (const name of ["Eletricista residencial", "Eletricista predial"])
+    await fireEvent.press(screen.getByRole("checkbox", { name }));
+  expect(
+    screen.getByRole("checkbox", { name: "Eletricista residencial" }).props
+      .accessibilityState.checked,
+  ).toBe(true);
+  await fireEvent.press(screen.getByText("Escolher outra categoria"));
+  await fireEvent.press(screen.getByRole("radio", { name: "Encanador" }));
+  await fireEvent.press(screen.getByText("Escolher serviços"));
+  await fireEvent.press(
+    screen.getByRole("checkbox", { name: "Reparo de vazamentos" }),
+  );
+  await fireEvent.press(screen.getByText("Revisar descrições"));
+  expect(screen.getByText("3 serviços selecionados")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Descrição de Eletricista residencial").props.value,
+  ).toMatch(/tomadas/);
+  await fireEvent.changeText(
+    screen.getByLabelText("Descrição de Eletricista residencial"),
+    "Descrição individual escolhida por mim.",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Descrição de Reparo de vazamentos"),
+    "",
+  );
+  await fireEvent.press(screen.getByText("Adicionar outra categoria"));
+  await fireEvent.press(screen.getByText("Revisar descrições"));
+  expect(
+    screen.getByLabelText("Descrição de Eletricista residencial"),
+  ).toHaveDisplayValue("Descrição individual escolhida por mim.");
+  expect(
+    screen.getByLabelText("Descrição de Reparo de vazamentos"),
+  ).toHaveDisplayValue("");
+  let release!: () => void;
+  block = new Promise<void>((r) => {
+    release = r;
+  });
+  try {
+    const button = screen.getByRole("button", {
+      name: "Salvar serviços selecionados",
+    });
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+    expect(
+      requests.filter((r) => r.method === "POST" && r.path.endsWith("/batch")),
+    ).toHaveLength(1);
+    await act(async () => {
+      release();
+    });
+    await screen.findByText("Serviços salvos.");
+    expect(profile.services).toHaveLength(3);
+    expect(new Set(profile.services.map((s) => s.id)).size).toBe(3);
+    expect(
+      profile.services.find((s) => s.title === "Eletricista residencial")
+        ?.description,
+    ).toBe("Descrição individual escolhida por mim.");
+    expect(
+      profile.services.find((s) => s.title === "Reparo de vazamentos")
+        ?.description,
+    ).toBeNull();
+  } finally {
+    release();
+    block = null;
+  }
+});
+
+test("lost batch response repeats the same snapshot without duplicate or overwritten records", async () => {
+  await providerEntry();
+  await servicesList();
+  await fireEvent.press(screen.getByText("Adicionar serviço"));
+  await fireEvent.press(
+    await screen.findByRole("radio", { name: "Eletricista" }),
+  );
+  await fireEvent.press(screen.getByText("Escolher serviços"));
+  await fireEvent.press(
+    screen.getByRole("checkbox", { name: "Eletricista residencial" }),
+  );
+  await fireEvent.press(screen.getByText("Revisar descrições"));
+  const original = ProviderApi.prototype.createServicesBatch;
+  let first = true;
+  const create = jest
+    .spyOn(ProviderApi.prototype, "createServicesBatch")
+    .mockImplementation(async function (this: ProviderApi, input) {
+      const result = await original.call(this, input);
+      if (first) {
+        first = false;
+        throw new AuthFailure(0, "NETWORK", "Resposta não confirmada.");
+      }
+      return result;
+    });
+  await fireEvent.press(screen.getByText("Salvar serviços selecionados"));
+  await screen.findByText("Resposta não confirmada.");
+  expect(profile.services).toHaveLength(1);
+  profile.services[0].description = "Editado em outro momento.";
+  expect(
+    screen.getByLabelText("Descrição de Eletricista residencial").props
+      .editable,
+  ).toBe(false);
+  await fireEvent.press(screen.getByText("Salvar serviços selecionados"));
+  await screen.findByText("Serviços salvos.");
+  expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+  expect(profile.services).toHaveLength(1);
+  expect(profile.services[0].description).toBe("Editado em outro momento.");
+});
+
+test("an unmapped real category offers a manual specialty with an editable filled suggestion", async () => {
+  availableCategories.push({
+    id: "20000000-0000-4000-8000-000000000003",
+    name: "Restauração",
+    slug: "restauracao",
+    isActive: true,
+  });
+  await providerEntry();
+  await servicesList();
+  await fireEvent.press(screen.getByText("Adicionar serviço"));
+  await fireEvent.press(
+    await screen.findByRole("radio", { name: "Restauração" }),
+  );
+  await fireEvent.press(screen.getByText("Escolher serviços"));
+  await fireEvent.changeText(
+    screen.getByLabelText("Título do serviço"),
+    "Restauração de vitrais",
+  );
+  await fireEvent.press(screen.getByText("Adicionar à seleção"));
+  await fireEvent.press(screen.getByText("Revisar descrições"));
+  expect(
+    screen.getByLabelText("Descrição de Restauração de vitrais").props.value,
+  ).toMatch(/restauração de vitrais/);
+  await fireEvent.press(screen.getByText("Salvar serviços selecionados"));
+  await screen.findByText("Serviços salvos.");
+  expect(profile.services[0].categoryId).toBe(availableCategories[1].id);
+});
+
+test("an already registered paused specialty is not duplicated or reactivated by the selection UI", async () => {
+  completeFixture();
+  profile.services[0].title = "Eletricista residencial";
+  profile.services[0].isActive = false;
+  const before = clone(profile.services);
+  await providerEntry();
+  await servicesList();
+  await fireEvent.press(screen.getByText("Adicionar serviço"));
+  await fireEvent.press(
+    await screen.findByRole("radio", { name: "Eletricista" }),
+  );
+  await fireEvent.press(screen.getByText("Escolher serviços"));
+  expect(
+    screen.getByRole("checkbox", { name: "Eletricista residencial" }),
+  ).toBeDisabled();
+  await fireEvent.press(
+    screen.getByRole("checkbox", { name: "Eletricista residencial" }),
+  );
+  expect(screen.getByText("0 serviços selecionados")).toBeTruthy();
+  expect(profile.services).toEqual(before);
+});
+
+test("manual specialty drafts survive category changes and cannot be silently omitted from a saved batch", async () => {
+  availableCategories.push({
+    id: "20000000-0000-4000-8000-000000000002",
+    name: "Encanador",
+    slug: "hidraulica",
+    isActive: true,
+  });
+  await providerEntry();
+  await servicesList();
+  await fireEvent.press(screen.getByText("Adicionar serviço"));
+  await fireEvent.press(
+    await screen.findByRole("radio", { name: "Eletricista" }),
+  );
+  await fireEvent.press(screen.getByText("Escolher serviços"));
+  await fireEvent.press(
+    screen.getByRole("checkbox", { name: "Eletricista residencial" }),
+  );
+  await fireEvent.press(screen.getByText("Outro serviço"));
+  await fireEvent.changeText(
+    screen.getByLabelText("Título do serviço"),
+    "Automação residencial",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Descrição do serviço"),
+    "Meu escopo personalizado.",
+  );
+  await fireEvent.press(screen.getByText("Escolher outra categoria"));
+  await fireEvent.press(screen.getByRole("radio", { name: "Encanador" }));
+  await fireEvent.press(screen.getByText("Escolher serviços"));
+  await fireEvent.press(screen.getByText("Revisar descrições"));
+  expect(
+    screen.getByText(
+      "Adicione o outro serviço à seleção ou limpe seus campos antes de revisar.",
+    ),
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Título do serviço")).toHaveDisplayValue(
+    "Automação residencial",
+  );
+  expect(screen.getByLabelText("Descrição do serviço")).toHaveDisplayValue(
+    "Meu escopo personalizado.",
+  );
+  await fireEvent.press(screen.getByText("Adicionar à seleção"));
+  await fireEvent.press(screen.getByText("Revisar descrições"));
+  expect(
+    screen.getByLabelText("Descrição de Automação residencial"),
+  ).toHaveDisplayValue("Meu escopo personalizado.");
+  await fireEvent.press(screen.getByText("Salvar serviços selecionados"));
+  await screen.findByText("Serviços salvos.");
+  expect(profile.services).toHaveLength(2);
+  expect(profile.services.every((s) => s.categoryId === category.id)).toBe(
+    true,
+  );
+});
+
+test("a typed town without a selected suggestion cannot be saved and a selected code fills the UF", async () => {
+  await providerEntry();
+  await testRouter.push("/provider/areas/edit");
+  await fireEvent.changeText(
+    await screen.findByLabelText("Cidade atendida"),
+    "Ararangua",
+  );
+  await fireEvent.press(screen.getByText("Salvar área"));
+  expect(
+    await screen.findByText(
+      "Selecione um município nas sugestões. A UF será preenchida automaticamente.",
+    ),
+  ).toBeTruthy();
+  expect(profile.areas).toHaveLength(0);
+  await fireEvent.press(screen.getByRole("button", { name: "Araranguá — SC" }));
+  expect(screen.getByLabelText("Estado atendido")).toHaveTextContent("UF: SC");
+  await fireEvent.press(screen.getByText("Salvar área"));
+  await screen.findByText("Área de atendimento salva.");
+  const write = requests.find(
+    (r) => r.method === "POST" && r.path === "provider/me/areas",
+  );
+  expect(write?.body).toMatchObject({
+    city: "Araranguá",
+    state: "SC",
+    municipalityCode: "4201406",
+  });
 });

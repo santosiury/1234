@@ -64,7 +64,10 @@ export function useRemote<T>(
 }
 export function useProviderApi() {
   const { manager, state } = useSession();
-  return useMemo(() => new ProviderApi(manager), [manager, state.user?.id]);
+  return useMemo(
+    () => new ProviderApi(manager),
+    [manager, state.user?.id, state.entryRevision],
+  );
 }
 export function useOwnProvider() {
   const api = useProviderApi();

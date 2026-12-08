@@ -150,8 +150,24 @@ function RequestList({ side }: { side: RequestParticipant }) {
       )}
       {side === "client" && feedback.sent && (
         <>
-          <Feedback message="Solicitação enviada." error={false} />
-          <TextButton title="Fechar confirmação" onPress={feedback.clear} />
+          <Feedback message="Solicitação enviada!" error={false} />
+          <Text style={ui.text}>
+            Seu pedido foi enviado ao profissional. Você poderá acompanhar as
+            atualizações em Suas solicitações.
+          </Text>
+          <PrimaryButton
+            title="Ver solicitação"
+            onPress={() => {
+              const id = feedback.sent?.id;
+              if (!id) return;
+              feedback.clear();
+              router.push({
+                pathname: "/client/requests/[id]",
+                params: { id },
+              });
+            }}
+          />
+          <TextButton title="Entendi" onPress={feedback.clear} />
         </>
       )}
       <TextButton

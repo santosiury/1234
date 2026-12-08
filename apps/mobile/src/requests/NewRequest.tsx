@@ -103,7 +103,7 @@ export function NewRequestScreen() {
     );
   return (
     <RequestLoader
-      key={`${state.user.id}:${providerId}:${location ? cityKey(location) : ""}`}
+      key={`${state.user.id}:${state.entryRevision}:${providerId}:${location ? cityKey(location) : ""}`}
       owner={state.user.id}
       providerId={providerId}
       serviceId={serviceId}
@@ -196,7 +196,7 @@ function RecoverCreation({
   owner: string;
   api: RequestsApi;
 }) {
-  const { manager } = useSession();
+  const { manager, state: session } = useSession();
   const { monitor } = useRequestUpdates();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -216,8 +216,12 @@ function RecoverCreation({
         throw e;
       });
       await pendingRequests.clear(owner).catch(() => undefined);
-      if (manager.state.user?.id !== owner) return;
-      feedback.confirm(owner, row.id);
+      if (
+        manager.state.user?.id !== owner ||
+        manager.state.entryRevision !== session.entryRevision
+      )
+        return;
+      feedback.confirm(owner, row.id, session.entryRevision ?? 0);
       void monitor?.refresh(true);
       exit.finish();
     } catch (e) {
@@ -292,7 +296,7 @@ function CreateForm({
   initialService?: string;
   context: CityLocation | null;
 }) {
-  const { manager } = useSession();
+  const { manager, state: session } = useSession();
   const { monitor } = useRequestUpdates();
   const selectedInitially = person.services.some((s) => s.id === initialService)
     ? initialService!
@@ -366,8 +370,12 @@ function CreateForm({
         throw e;
       });
       await pendingRequests.clear(owner).catch(() => undefined);
-      if (manager.state.user?.id !== owner) return;
-      feedback.confirm(owner, row.id);
+      if (
+        manager.state.user?.id !== owner ||
+        manager.state.entryRevision !== session.entryRevision
+      )
+        return;
+      feedback.confirm(owner, row.id, session.entryRevision ?? 0);
       void monitor?.refresh(true);
       exit.finish();
     } catch (e) {

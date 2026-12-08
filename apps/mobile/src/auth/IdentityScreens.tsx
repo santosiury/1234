@@ -5,6 +5,7 @@ import {
   RECOVERY_MESSAGE,
   IDENTITY_COOLDOWN_MS,
   normalizeAccountEmail,
+  passwordProblem,
   type IdentityStatus,
 } from "@omini/shared";
 import {
@@ -18,6 +19,7 @@ import {
 import { AuthFailure } from "./api";
 import { IdentityApi, type VerificationKind } from "./identity-api";
 import { useSession } from "./session";
+import { PasswordInput } from "../components/PasswordInput";
 const safeError = (e: unknown) =>
   e instanceof AuthFailure
     ? e.message
@@ -81,11 +83,22 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
   async function submit() {
     if (lock.current) return;
     if (!stage && wait > 0) return;
+    if (stage && password !== confirmation) {
+      setError(true);
+      setMessage("As senhas não são iguais. Confira a confirmação da senha.");
+      return;
+    }
+    const problem = stage ? passwordProblem(password) : null;
+    if (problem) {
+      setError(true);
+      setMessage(problem);
+      return;
+    }
     if (
       !normalizeAccountEmail(email) ||
       (stage &&
         (!/^[A-Za-z0-9_-]{43}$/.test(code) ||
-          password.length < 12 ||
+          password.length < 8 ||
           password.length > 128 ||
           !/\S/.test(password) ||
           password !== confirmation))
@@ -93,7 +106,7 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
       setError(true);
       setMessage(
         stage
-          ? "Confira e-mail, token e confirmação da senha (12 a 128 caracteres)."
+          ? "Confira e-mail, token e confirmação da senha (8 a 128 caracteres)."
           : "Informe um e-mail válido.",
       );
       return;
@@ -170,26 +183,22 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
                 maxLength={43}
                 editable={!busy}
               />
-              <OminiInput
+              <PasswordInput
                 label="Nova senha"
                 accessibilityLabel="Nova senha"
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
-                autoCapitalize="none"
-                autoComplete="new-password"
-                maxLength={128}
+                newPassword
                 editable={!busy}
-                hint="Use de 12 a 128 caracteres."
+                hint="Use de 8 a 128 caracteres. Prefira uma frase exclusiva."
               />
-              <OminiInput
+              <PasswordInput
                 label="Confirmar nova senha"
                 accessibilityLabel="Confirmar nova senha"
                 value={confirmation}
                 onChangeText={setConfirmation}
-                secureTextEntry
-                autoCapitalize="none"
-                maxLength={128}
+                newPassword
+                confirmation
                 editable={!busy}
               />
             </>

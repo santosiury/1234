@@ -1,5 +1,10 @@
 import { ContactFields, emptyContact } from "../contact/ContactForm";
-import { normalizeBrazilMobile, normalizeAccountEmail } from "@omini/shared";
+import {
+  normalizeBrazilMobile,
+  normalizeAccountEmail,
+  passwordProblem,
+} from "@omini/shared";
+import { PasswordInput } from "../components/PasswordInput";
 import { useState, useRef, useEffect } from "react";
 import { Switch, Text, View, Pressable } from "react-native";
 import { useMode } from "../mode";
@@ -27,7 +32,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
 }
 function AuthFormFields({ register = false }: { register?: boolean }) {
   const { manager, state } = useSession();
-  const { mode } = useMode();
+  const { mode, setMode, setCatalogSource } = useMode();
   const [remember, setRemember] = useState(true);
   const locked = useRef(false),
     alive = useRef(true);
@@ -42,6 +47,7 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [client, setClient] = useState(true);
   const [provider, setProvider] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,18 +56,27 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
   async function submit() {
     if (locked.current) return;
     const normalized = normalizeAccountEmail(email);
+    if (register && password !== confirmation) {
+      setMessage("As senhas não são iguais. Confira a confirmação da senha.");
+      return;
+    }
+    const problem = register ? passwordProblem(password) : null;
+    if (problem) {
+      setMessage(problem);
+      return;
+    }
     if (
       !normalized ||
       !password ||
       password.length > 128 ||
       (register &&
         (name.trim().length < 2 ||
-          password.length < 12 ||
+          password.length < 8 ||
           !/\S/.test(password) ||
           (!client && !provider)))
     ) {
       setMessage(
-        "Confira o e-mail, o nome, os perfis e a senha. No cadastro, use de 12 a 128 caracteres.",
+        "Confira o e-mail, o nome, os perfis e a senha. No cadastro, use de 8 a 128 caracteres.",
       );
       return;
     }
@@ -99,6 +114,7 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
         });
         if (!alive.current) return;
         setPassword("");
+        setConfirmation("");
         setCreated(true);
         setMessage(
           "Se os dados puderem ser utilizados, o cadastro foi criado. Entre com seu e-mail e senha.",
@@ -119,6 +135,39 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
       if (alive.current) setBusy(false);
     }
   }
+  if (state.user)
+    if (
+      !register &&
+      manager.entryNeedsLanding &&
+      state.user.profiles.provider &&
+      state.user.hasProviderServices === false &&
+      !Object.keys(intent).length
+    )
+      return (
+        <ScreenContainer>
+          <Header
+            title="Vamos preparar seu perfil profissional?"
+            subtitle="Conte quais serviços você oferece para que os clientes possam encontrar você."
+          />
+          <PrimaryButton
+            title="Cadastrar meus serviços"
+            onPress={() => {
+              setMode("provider");
+              setCatalogSource("real");
+              router.replace("/provider/services/edit");
+            }}
+          />
+          <PrimaryButton
+            secondary
+            title="Configurar mais tarde"
+            onPress={() => {
+              setMode("provider");
+              setCatalogSource("real");
+              router.replace("/provider");
+            }}
+          />
+        </ScreenContainer>
+      );
   if (state.user)
     return (
       <Redirect
@@ -169,30 +218,37 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
-            autoComplete="email"
+            autoComplete={register ? "email" : "username"}
+            textContentType={register ? "emailAddress" : "username"}
+            importantForAutofill="yes"
             maxLength={254}
             editable={!busy}
           />
-          <OminiInput
+          <PasswordInput
             label="Senha"
-            icon="lock-closed-outline"
             hint={
               register
-                ? "Use de 12 a 128 caracteres. Evite senhas reutilizadas."
+                ? "Use de 8 a 128 caracteres. Prefira uma frase exclusiva."
                 : undefined
             }
             accessibilityLabel="Senha"
             value={password}
             onChangeText={setPassword}
-            placeholder={register ? "Senha: 12 a 128 caracteres" : "Senha"}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete={register ? "new-password" : "current-password"}
-            textContentType={register ? "newPassword" : "password"}
-            maxLength={128}
+            placeholder={register ? "Senha: 8 a 128 caracteres" : "Senha"}
+            newPassword={register}
             editable={!busy}
           />
+          {register && (
+            <PasswordInput
+              label="Confirmar senha"
+              accessibilityLabel="Confirmar senha"
+              newPassword
+              confirmation
+              value={confirmation}
+              onChangeText={setConfirmation}
+              editable={!busy}
+            />
+          )}
           {register && (
             <View style={ui.card}>
               <Text style={ui.section}>Uma conta. Seu jeito de usar.</Text>
