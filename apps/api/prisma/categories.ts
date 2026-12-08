@@ -1,11 +1,6 @@
 export const initialCategories = [
   { slug: "eletrica", name: "Eletricista" },
   { slug: "hidraulica", name: "Encanador" },
-  { slug: "alvenaria", name: "Pedreiro" },
-  { slug: "pintura", name: "Pintor" },
-  { slug: "limpeza", name: "Diarista" },
-  { slug: "montagem", name: "Montador de móveis" },
-  { slug: "informatica", name: "Técnico de informática" },
   { slug: "climatizacao", name: "Instalador de ar-condicionado" },
 ] as const;
 export interface CategorySeedStore {

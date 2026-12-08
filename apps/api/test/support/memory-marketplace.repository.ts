@@ -81,7 +81,7 @@ export class MemoryMarketplaceRepository extends MarketplaceRepository {
   profiles = new Map<string, ProviderWorkspace>();
   categoryRows: CatalogCategory[] = [
     { id: randomUUID(), slug: "eletrica", name: "Eletricista", isActive: true },
-    { id: randomUUID(), slug: "pintura", name: "Pintor", isActive: true },
+    { id: randomUUID(), slug: "hidraulica", name: "Encanador", isActive: true },
   ];
   constructor(readonly auth: MemoryAuthRepository) {
     super();

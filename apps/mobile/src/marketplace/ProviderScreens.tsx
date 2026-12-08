@@ -15,6 +15,8 @@ import { RemoteStatus } from "./components";
 import { ProviderHeader, StepRow } from "./provider/FlowUI";
 import { ManagedItem } from "./provider/ManagedItem";
 import { useProviderNotice } from "./provider/feedback";
+import { groupByCategory } from "./service-groups";
+import { theme } from "../theme";
 export function ProviderGuest() {
   return (
     <ScreenContainer>
@@ -213,33 +215,73 @@ export function ProviderServices() {
               icon="construct-outline"
             />
           )}
-          {result.data.services.map((service) => (
-            <ManagedItem
-              key={service.id}
-              kind="service"
-              name={service.title}
-              description={
-                service.category.name +
-                (!service.category.isActive ? " · categoria indisponível" : "")
-              }
-              active={service.isActive}
-              onEdit={() => {
-                notice.clear();
-                router.push({
-                  pathname: "/provider/services/edit",
-                  params: { id: service.id },
-                });
-              }}
-              onToggle={() =>
-                result.api.updateService(service.id, {
-                  isActive: !service.isActive,
-                })
-              }
-              onChanged={(message) => {
-                notice.success("services", message);
-                result.reload();
-              }}
-            />
+          {groupByCategory(result.data.services).map((group) => (
+            <View
+              key={group.category.id}
+              style={[ui.card, { gap: theme.space.xs }]}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: "baseline",
+                  gap: theme.space.xs,
+                }}
+              >
+                <Text accessibilityRole="header" style={ui.section}>
+                  {group.category.name}
+                </Text>
+                <Text style={ui.small}>
+                  {group.active} de {group.items.length}{" "}
+                  {group.items.length === 1 ? "ativo" : "ativos"}
+                </Text>
+              </View>
+              {!group.category.isActive && (
+                <Text style={ui.small}>
+                  Categoria indisponível no momento: estes serviços não aparecem
+                  para clientes.
+                </Text>
+              )}
+              {group.items.map((service) => (
+                <ManagedItem
+                  key={service.id}
+                  nested
+                  kind="service"
+                  name={service.title}
+                  description={service.description || "Sem descrição."}
+                  active={service.isActive}
+                  onEdit={() => {
+                    notice.clear();
+                    router.push({
+                      pathname: "/provider/services/edit",
+                      params: { id: service.id },
+                    });
+                  }}
+                  onToggle={() =>
+                    result.api.updateService(service.id, {
+                      isActive: !service.isActive,
+                    })
+                  }
+                  onChanged={(message) => {
+                    notice.success("services", message);
+                    result.reload();
+                  }}
+                />
+              ))}
+              {group.category.isActive && (
+                <TextButton
+                  title={`+ Adicionar em ${group.category.name}`}
+                  onPress={() => {
+                    notice.clear();
+                    router.push({
+                      pathname: "/provider/services/edit",
+                      params: { categoryId: group.category.id },
+                    });
+                  }}
+                />
+              )}
+            </View>
           ))}
         </>
       )}

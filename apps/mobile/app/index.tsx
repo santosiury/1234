@@ -38,15 +38,17 @@ export default function Welcome() {
       />
     );
   return (
-    <ScreenContainer dark compact>
-      <BrandLogo light width={148} />
+    <ScreenContainer dark compact centered>
+      <View style={styles.logo}>
+        <BrandLogo light width={148} />
+      </View>
       <View style={styles.intro}>
         <Text accessibilityRole="header" style={styles.headline}>
           Tudo resolvido.{"\n"}
           <Text style={ui.onDarkMuted}>Sem dor de cabeça.</Text>
         </Text>
-        <Text style={[ui.text, ui.onDarkMuted]}>
-          Profissionais para o seu dia a dia em Araranguá.
+        <Text style={[ui.text, ui.onDarkMuted, styles.centerText]}>
+          Profissionais de confiança para o seu dia a dia, perto de você.
         </Text>
       </View>
       <View style={ui.group}>
@@ -142,10 +144,12 @@ export default function Welcome() {
   );
 }
 const styles = StyleSheet.create({
-  intro: { gap: theme.space.sm },
+  logo: { alignItems: "center", marginBottom: theme.space.sm },
+  intro: { gap: theme.space.sm, marginBottom: theme.space.sm },
+  centerText: { textAlign: "center" },
   headline: {
     alignSelf: "stretch",
-    paddingRight: 2,
+    textAlign: "center",
     fontSize: theme.type.title,
     lineHeight: 40,
     letterSpacing: -0.8,

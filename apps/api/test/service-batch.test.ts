@@ -52,8 +52,8 @@ test("authenticated batch creates individual services in several categories and 
         },
         {
           categoryId: f.catalog.categoryRows[1].id,
-          title: "Pintura de interiores",
-          description: "Preparação e pintura.",
+          title: "Reparo de vazamentos",
+          description: "Reparo em tubulações acessíveis.",
         },
       ],
     };

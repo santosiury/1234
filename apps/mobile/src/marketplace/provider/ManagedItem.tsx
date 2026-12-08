@@ -17,7 +17,10 @@ export function ManagedItem({
   onEdit,
   onToggle,
   onChanged,
+  nested = false,
 }: {
+  /** Row inside a grouped card: no own border, inactive badge only. */
+  nested?: boolean;
   kind: "service" | "area";
   name: string;
   description: string;
@@ -74,10 +77,30 @@ export function ManagedItem({
       ? "O serviço voltará a aparecer quando seu perfil, a categoria e uma área de atendimento também estiverem ativos."
       : "Esta área voltará a ser usada na busca quando seu perfil tiver um serviço ativo em categoria disponível.";
   return (
-    <View style={[ui.card, { padding: theme.space.md, gap: theme.space.xs }]}>
-      <Badge>{active ? "Ativo" : "Inativo"}</Badge>
-      <Text style={ui.section}>{name}</Text>
-      <Text style={ui.small}>{description}</Text>
+    <View
+      style={
+        nested
+          ? {
+              gap: theme.space.xs,
+              paddingTop: theme.space.sm,
+              borderTopWidth: 1,
+              borderTopColor: theme.colors.border,
+              opacity: active ? 1 : 0.6,
+            }
+          : [ui.card, { padding: theme.space.md, gap: theme.space.xs }]
+      }
+    >
+      {(!nested || !active) && <Badge>{active ? "Ativo" : "Inativo"}</Badge>}
+      <Text
+        style={
+          nested ? [ui.text, { fontFamily: theme.fonts.semibold }] : ui.section
+        }
+      >
+        {name}
+      </Text>
+      <Text style={ui.small} numberOfLines={nested ? 2 : undefined}>
+        {description}
+      </Text>
       <Pressable
         ref={trigger}
         accessibilityRole="button"

@@ -34,7 +34,10 @@ const errorMessage = (error: unknown) =>
     ? error.message
     : "Não foi possível salvar. Tente novamente.";
 export function ServiceFormScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, categoryId } = useLocalSearchParams<{
+    id?: string;
+    categoryId?: string;
+  }>();
   const api = useProviderApi();
   const result = useRemote(
     useCallback(
@@ -62,6 +65,7 @@ export function ServiceFormScreen() {
         api={api}
         categories={result.data.categories}
         profile={result.data.profile}
+        initialCategoryId={categoryId}
       />
     ) : (
       <ServiceForm

@@ -27,16 +27,22 @@ export function ServiceSelection({
   api,
   categories,
   profile,
+  initialCategoryId,
 }: {
   api: ProviderApi;
   categories: CatalogCategory[];
   profile: ProviderWorkspace;
+  /** Opens directly on this category's services when it is available. */
+  initialCategoryId?: string;
 }) {
   const { manager, state } = useSession();
   const owner = state.user?.id,
     generation = state.entryRevision;
-  const [step, setStep] = useState(0),
-    [categoryId, setCategoryId] = useState("");
+  const preset = categories.some((c) => c.id === initialCategoryId)
+    ? initialCategoryId!
+    : "";
+  const [step, setStep] = useState(preset ? 1 : 0),
+    [categoryId, setCategoryId] = useState(preset);
   const [selected, setSelected] = useState<CreateServiceInput[]>([]);
   const [custom, setCustom] = useState(false);
   const [customDrafts, setCustomDrafts] = useState<

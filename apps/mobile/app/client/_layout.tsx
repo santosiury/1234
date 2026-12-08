@@ -5,6 +5,10 @@ import { Redirect } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { TabIcon, useTabBarOptions } from "../../src/components/TabIcon";
 import { useMode } from "../../src/mode";
+const hiddenTab = {
+  tabBarButton: () => null,
+  tabBarItemStyle: { display: "none" as const },
+};
 export default function Layout() {
   const tabBarOptions = useTabBarOptions();
   const { mode, catalogSource } = useMode();
@@ -37,23 +41,14 @@ export default function Layout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="search"
-        options={{
-          title: "Buscar",
-          tabBarIcon: ({ focused, size }) => (
-            <TabIcon name="search-outline" focused={focused} size={size} />
-          ),
-        }}
-      />
+      {/* Search and categories live on the home screen; these routes stay
+          reachable for older links but are not tabs. */}
+      {/* `href: null` would make these routes unreachable in js-tabs, so the
+          tab button is hidden instead. */}
+      <Tabs.Screen name="search" options={{ ...hiddenTab, title: "Buscar" }} />
       <Tabs.Screen
         name="categories"
-        options={{
-          title: "Categorias",
-          tabBarIcon: ({ focused, size }) => (
-            <TabIcon name="grid-outline" focused={focused} size={size} />
-          ),
-        }}
+        options={{ ...hiddenTab, title: "Categorias" }}
       />
       <Tabs.Screen
         name="requests"

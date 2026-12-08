@@ -96,7 +96,13 @@ export function ScreenContainer({
   children,
   dark = false,
   compact = false,
-}: PropsWithChildren<{ dark?: boolean; compact?: boolean }>) {
+  centered = false,
+}: PropsWithChildren<{
+  dark?: boolean;
+  compact?: boolean;
+  /** Vertically centers short content; taller content still scrolls. */
+  centered?: boolean;
+}>) {
   const insets = useSafeAreaInsets();
   const contentGap = compact ? theme.space.md : theme.space.lg;
   return (
@@ -122,6 +128,7 @@ export function ScreenContainer({
             alignSelf: "center",
             gap: contentGap,
             flexGrow: 1,
+            justifyContent: centered ? "center" : "flex-start",
           }}
         >
           {children}

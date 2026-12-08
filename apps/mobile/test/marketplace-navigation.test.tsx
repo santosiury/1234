@@ -5,6 +5,8 @@ import {
   renderRouter,
   screen,
   testRouter,
+  waitFor,
+  within,
 } from "expo-router/testing-library";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -435,6 +437,9 @@ test("real forms enroll one provider, save profile/service/area, edit and deacti
   await screen.findByText("Que bom ter você aqui");
   await login();
   await fireEvent.press(
+    await screen.findByRole("button", { name: "Eletricista" }),
+  );
+  await fireEvent.press(
     await screen.findByLabelText("Ver perfil de João Elétrica"),
   );
   expect(await screen.findByText("Instalações elétricas")).toBeTruthy();
@@ -455,40 +460,187 @@ test("real forms enroll one provider, save profile/service/area, edit and deacti
       .every((r) => !JSON.stringify(r.body).includes("userId")),
   ).toBe(true);
 });
-test("anonymous real catalog uses API categories and filters with no fictitious fallback", async () => {
-  completeFixture();
-  await publicEntry();
-  await testRouter.push("/client/categories");
-  await fireEvent.press(await screen.findByText("Eletricista"));
-  await screen.findByText("1 profissionais encontrados");
-  expect(
-    screen.queryByLabelText("Ver perfil demonstrativo de Ana Martins"),
-  ).toBeNull();
-  await fireEvent.changeText(
-    screen.getByLabelText("Buscar por nome ou serviço"),
-    "inexistente",
-  );
-  await fireEvent.press(screen.getByText("Pesquisar profissionais"));
-  await screen.findByText("Nenhum profissional encontrado");
-  await fireEvent.changeText(
-    screen.getByLabelText("Buscar por nome ou serviço"),
-    "Eletricista",
-  );
-  await fireEvent.press(screen.getByText("Filtrar por localidade"));
-  expect(screen.queryByLabelText("Filtrar bairro")).toBeNull();
-  await fireEvent.press(screen.getByText("Pesquisar profissionais"));
-  await screen.findByText("1 profissionais encontrados");
+function lastProviderQuery() {
   const query = requests
     .filter((r) => r.path.startsWith("catalog/providers?"))
     .at(-1)!;
-  const params = new URL("http://fixture/" + query.path).searchParams;
+  return {
+    params: new URL("http://fixture/" + query.path).searchParams,
+    access: query.access,
+  };
+}
+test("home is an entry point: no professional list, categories open the results screen", async () => {
+  completeFixture();
+  await publicEntry();
+  expect(
+    await screen.findByRole("button", { name: "Eletricista" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Como funciona" })).toBeTruthy();
+  expect(screen.queryByLabelText(/^Ver perfil de /)).toBeNull();
+  expect(requests.some((r) => r.path.startsWith("catalog/providers?"))).toBe(
+    false,
+  );
+  expect(screen.queryByText("Catálogo real · serviços locais")).toBeNull();
+  expect(screen.getByText("Início")).toBeTruthy();
+  expect(screen.getByText("Solicitações")).toBeTruthy();
+  expect(screen.queryByText("Buscar")).toBeNull();
+  // Only the home section title remains; there is no "Categorias" tab.
+  expect(screen.getAllByText("Categorias")).toEqual([
+    screen.getByRole("header", { name: "Categorias" }),
+  ]);
+  expect(screen.queryByText("Pesquisar profissionais")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Eletricista" }));
+  await screen.findByText("1 profissional de Eletricista em Araranguá");
+  expect(screen).toHavePathname("/catalog/results");
+  expect(screen.getByRole("header", { name: "Eletricista" })).toBeTruthy();
+  const chip = screen.getByRole("button", { name: "Eletricista" });
+  expect(chip.props.accessibilityState.selected).toBe(true);
+  const card = screen.getByRole("button", {
+    name: "Ver perfil de João Elétrica",
+  });
+  expect(within(card).getByText("Ver perfil ›")).toBeTruthy();
+  expect(within(card).getByText("Araranguá — SC")).toBeTruthy();
+  expect(within(card).getByText(/Reparo elétrico/)).toBeTruthy();
+  expect(
+    screen.queryByLabelText("Ver perfil demonstrativo de Ana Martins"),
+  ).toBeNull();
+  const search = screen.getByLabelText("Buscar por nome ou serviço");
+  await fireEvent.changeText(search, "inexistente");
+  await fireEvent(search, "submitEditing");
+  await screen.findByText("Nenhum profissional encontrado");
+  // Typing alone searches after a short pause, without a button.
+  await fireEvent.changeText(search, "Eletricista");
+  await screen.findByText("1 profissional de Eletricista em Araranguá");
+  const { params, access } = lastProviderQuery();
+  expect(params.get("q")).toBe("Eletricista");
   expect(params.get("categoryId")).toBe(category.id);
   expect(params.has("neighborhood")).toBe(false);
   expect(params.get("city")).toBe("Araranguá");
-  expect(query.access).toBeUndefined();
-  expect(screen.getByText("Próxima página")).toBeDisabled();
+  expect(params.get("state")).toBe("SC");
+  expect(access).toBeUndefined();
+  expect(screen.queryByText("Ver mais profissionais")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Eletricista" }));
+  await screen.findByText("1 profissional em Araranguá");
+  expect(lastProviderQuery().params.has("categoryId")).toBe(false);
+  await fireEvent.press(screen.getByLabelText("Voltar"));
+  await screen.findByRole("header", { name: "Como funciona" });
+  expect(screen).toHavePathname("/client");
 });
-test("real catalog pagination changes the page without duplicating or mixing demo records", async () => {
+test("searching from the home opens results with the typed term", async () => {
+  completeFixture();
+  await publicEntry();
+  const search = await screen.findByLabelText("Buscar por nome ou serviço");
+  await fireEvent(search, "submitEditing");
+  expect(screen).toHavePathname("/client");
+  await fireEvent.changeText(search, "João");
+  await fireEvent(search, "submitEditing");
+  await screen.findByText("1 profissional em Araranguá");
+  expect(screen).toHavePathname("/catalog/results");
+  expect(lastProviderQuery().params.get("q")).toBe("João");
+  expect(
+    screen.getByLabelText("Buscar por nome ou serviço"),
+  ).toHaveDisplayValue("João");
+});
+test("typing suggests categories and services, ignoring accents, and a pick opens filtered results", async () => {
+  completeFixture();
+  await publicEntry();
+  const search = await screen.findByLabelText("Buscar por nome ou serviço");
+  await fireEvent.changeText(search, "e");
+  expect(screen.queryByLabelText(/^Sugestão: /)).toBeNull();
+  await fireEvent.changeText(search, "instalacao");
+  expect(
+    screen.getByLabelText("Sugestão: Instalação de tomadas e interruptores"),
+  ).toBeTruthy();
+  expect(screen.queryByLabelText("Sugestão: Eletricista")).toBeNull();
+  await fireEvent.changeText(search, "eletri");
+  const suggestions = screen
+    .getAllByLabelText(/^Sugestão: /)
+    .map((s) => s.props.accessibilityLabel);
+  expect(suggestions[0]).toBe("Sugestão: Eletricista");
+  expect(suggestions).toContain("Sugestão: Eletricista residencial");
+  expect(suggestions.length).toBeLessThanOrEqual(6);
+  // Suggestions are local: typing on the home fetches no professionals.
+  expect(requests.some((r) => r.path.startsWith("catalog/providers?"))).toBe(
+    false,
+  );
+  await fireEvent.press(
+    screen.getByLabelText("Sugestão: Eletricista residencial"),
+  );
+  await waitFor(() => expect(screen).toHavePathname("/catalog/results"));
+  await waitFor(() =>
+    expect(lastProviderQuery().params.get("q")).toBe("Eletricista residencial"),
+  );
+  expect(lastProviderQuery().params.get("categoryId")).toBe(category.id);
+  expect(screen.queryByLabelText(/^Sugestão: /)).toBeNull();
+  const results = screen.getByLabelText("Buscar por nome ou serviço");
+  expect(results).toHaveDisplayValue("Eletricista residencial");
+  // On results, picking a category keeps the screen and swaps the filter.
+  await fireEvent.press(screen.getByRole("button", { name: "Eletricista" }));
+  await fireEvent.changeText(results, "eletr");
+  await fireEvent.press(screen.getByLabelText("Sugestão: Eletricista"));
+  await screen.findByText("1 profissional de Eletricista em Araranguá");
+  expect(screen).toHavePathname("/catalog/results");
+  expect(results).toHaveDisplayValue("");
+  expect(screen.queryByLabelText(/^Sugestão: /)).toBeNull();
+  expect(lastProviderQuery().params.has("q")).toBe(false);
+  expect(lastProviderQuery().params.get("categoryId")).toBe(category.id);
+});
+test("old search and categories links keep working", async () => {
+  completeFixture();
+  await publicEntry();
+  await act(async () =>
+    router.push({
+      pathname: "/client/search",
+      params: { category: category.id },
+    }),
+  );
+  await screen.findByText("1 profissional de Eletricista em Araranguá");
+  expect(screen).toHavePathname("/catalog/results");
+  await act(async () => router.push("/client/categories"));
+  await screen.findByRole("header", { name: "Como funciona" });
+  expect(screen).toHavePathname("/client");
+});
+test("city dialog always closes: cancel keeps the city, choosing one applies it", async () => {
+  completeFixture();
+  await publicEntry();
+  const open = () =>
+    screen.findByRole("button", {
+      name: /^Cidade da busca: .* Alterar cidade$/,
+    });
+  await fireEvent.press(await open());
+  expect(
+    await screen.findByRole("header", {
+      name: "Onde você precisa do serviço?",
+    }),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
+  expect(screen.queryByLabelText("Cidade da busca")).toBeNull();
+  expect(
+    screen.getByRole("button", {
+      name: "Cidade da busca: Araranguá — SC. Alterar cidade",
+    }),
+  ).toBeTruthy();
+  await fireEvent.press(await open());
+  await fireEvent.changeText(
+    screen.getByLabelText("Cidade da busca"),
+    "criciuma",
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Criciúma — SC" }),
+  );
+  expect(screen.queryByLabelText("Cidade da busca")).toBeNull();
+  expect(
+    screen.getByRole("button", {
+      name: "Cidade da busca: Criciúma — SC. Alterar cidade",
+    }),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Eletricista" }));
+  await screen.findByText("0 profissionais de Eletricista em Criciúma");
+  const { params } = lastProviderQuery();
+  expect(params.get("city")).toBe("Criciúma");
+  expect(params.get("state")).toBe("SC");
+});
+test("results load more professionals without duplicating or mixing demo records", async () => {
   completeFixture();
   const item = published()[0];
   profile.isActive = false;
@@ -498,18 +650,24 @@ test("real catalog pagination changes the page without duplicating or mixing dem
     professionalName: `Profissional ${i + 1}`,
   }));
   await publicEntry();
-  await testRouter.push("/client/search");
-  await screen.findByText("11 profissionais encontrados");
-  await fireEvent.press(screen.getByText("Próxima página"));
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Eletricista" }),
+  );
+  await screen.findByText("11 profissionais de Eletricista em Araranguá");
+  expect(
+    screen.getAllByRole("button", { name: /^Ver perfil de Profissional / }),
+  ).toHaveLength(10);
+  expect(screen.queryByLabelText("Ver perfil de Profissional 11")).toBeNull();
+  await fireEvent.press(screen.getByText("Ver mais profissionais"));
   expect(
     await screen.findByLabelText("Ver perfil de Profissional 11"),
   ).toBeTruthy();
-  expect(screen.queryByLabelText("Ver perfil de Profissional 1")).toBeNull();
-  expect(screen.getByText("Próxima página")).toBeDisabled();
-  await fireEvent.press(screen.getByText("Página anterior"));
+  expect(screen.getByLabelText("Ver perfil de Profissional 1")).toBeTruthy();
   expect(
-    await screen.findByLabelText("Ver perfil de Profissional 1"),
-  ).toBeTruthy();
+    screen.getAllByRole("button", { name: /^Ver perfil de Profissional / }),
+  ).toHaveLength(11);
+  expect(screen.queryByText("Ver mais profissionais")).toBeNull();
+  expect(screen.queryByLabelText(/^Ver perfil demonstrativo/)).toBeNull();
 });
 test("catalog loading, safe connection failure, retry and empty states are clear", async () => {
   let release!: () => void;
@@ -531,6 +689,9 @@ test("catalog loading, safe connection failure, retry and empty states are clear
   failed = false;
   block = null;
   await fireEvent.press(screen.getByText("Tentar novamente"));
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Eletricista" }),
+  );
   expect(
     await screen.findByText("Nenhum profissional encontrado"),
   ).toBeTruthy();
@@ -1337,6 +1498,9 @@ test("professional profile and public real catalog query empty reviews without i
   );
   await screen.findByText("De que você precisa hoje?");
   await fireEvent.press(
+    await screen.findByRole("button", { name: "Eletricista" }),
+  );
+  await fireEvent.press(
     await screen.findByRole("button", { name: "Ver perfil de João Elétrica" }),
   );
   expect(
@@ -1470,6 +1634,66 @@ test("multiple categories and specialties keep editable descriptions and save on
     release();
     block = null;
   }
+});
+
+test("my services are grouped by category and add-in-category opens that category's services", async () => {
+  const plumbing: CatalogCategory = {
+    id: "20000000-0000-4000-8000-000000000002",
+    name: "Encanador",
+    slug: "hidraulica",
+    isActive: true,
+  };
+  availableCategories.push(plumbing);
+  const service = (
+    n: number,
+    cat: CatalogCategory,
+    title: string,
+    isActive = true,
+  ) => ({
+    id: `40000000-0000-4000-8000-00000000000${n}`,
+    categoryId: cat.id,
+    title,
+    description: `Descrição ${n}.`,
+    isActive,
+    category: cat,
+  });
+  profile.services = [
+    service(1, category, "Eletricista residencial"),
+    service(2, plumbing, "Reparo de vazamentos", false),
+    service(3, category, "Eletricista predial"),
+    service(4, plumbing, "Reparos hidráulicos"),
+  ];
+  await providerEntry();
+  await servicesList();
+  const headers = screen
+    .getAllByRole("header")
+    .map((h) => h.props.children)
+    .filter((t) => t === "Eletricista" || t === "Encanador");
+  expect(headers).toEqual(["Eletricista", "Encanador"]);
+  expect(screen.getByText("2 de 2 ativos")).toBeTruthy();
+  expect(screen.getByText("1 de 2 ativos")).toBeTruthy();
+  expect(screen.getAllByText("Inativo")).toHaveLength(1);
+  expect(screen.queryByText("Ativo")).toBeNull();
+  const order = screen
+    .getAllByRole("button", { name: /^Gerenciar serviço / })
+    .map((b) => b.props.accessibilityLabel.split(".")[0]);
+  expect(order).toEqual([
+    "Gerenciar serviço Eletricista residencial",
+    "Gerenciar serviço Eletricista predial",
+    "Gerenciar serviço Reparos hidráulicos",
+    "Gerenciar serviço Reparo de vazamentos",
+  ]);
+  await fireEvent.press(screen.getByText("+ Adicionar em Encanador"));
+  expect(
+    await screen.findByText("Encanador · escolha quantos serviços quiser"),
+  ).toBeTruthy();
+  const leak = screen.getByRole("checkbox", { name: "Reparo de vazamentos" });
+  expect(leak.props.accessibilityState.disabled).toBe(true);
+  expect(
+    screen.getByRole("checkbox", { name: "Troca de torneiras e registros" })
+      .props.accessibilityState.disabled,
+  ).toBe(false);
+  expect(screen.queryByRole("radio", { name: "Eletricista" })).toBeNull();
 });
 
 test("lost batch response repeats the same snapshot without duplicate or overwritten records", async () => {

@@ -18,7 +18,16 @@ test("category seed repeats without duplicates or overwriting manual activation/
     },
   };
   await seedCategories(store);
-  assert.equal(rows.size, 8);
+  assert.equal(rows.size, 3);
+  // Retired by 20261208000000_deactivate_categories; new databases never get them.
+  for (const slug of [
+    "alvenaria",
+    "pintura",
+    "limpeza",
+    "montagem",
+    "informatica",
+  ])
+    assert.equal(rows.has(slug), false);
   rows.set("eletrica", { name: "Nome editado", isActive: false });
   await seedCategories(store);
   assert.equal(rows.size, initialCategories.length);

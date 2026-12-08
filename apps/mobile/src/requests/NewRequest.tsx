@@ -30,6 +30,7 @@ import { theme } from "../theme";
 import { CatalogApi } from "../marketplace/api";
 import { useRemote } from "../marketplace/hooks";
 import { RemoteStatus } from "../marketplace/components";
+import { groupByCategory } from "../marketplace/service-groups";
 import { ProviderHeader, useFormExit } from "../marketplace/provider/FlowUI";
 import { isRequestId, RequestsApi } from "./api";
 import { pendingRequests, type PendingRequest } from "./pending";
@@ -493,28 +494,35 @@ function CreateForm({
         <>
           <Text style={ui.section}>Qual serviço você precisa?</Text>
           <View accessibilityRole="radiogroup" style={ui.group}>
-            {person.services.map((item) => (
-              <Pressable
-                key={item.id}
-                accessibilityRole="radio"
-                accessibilityLabel={item.title}
-                accessibilityState={{ checked: service === item.id }}
-                onPress={() => setService(item.id)}
-                style={({ pressed }) => [
-                  ui.card,
-                  {
-                    minHeight: 48,
-                    backgroundColor:
-                      service === item.id
-                        ? theme.colors.pale
-                        : theme.colors.surface,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <Text style={ui.section}>{item.title}</Text>
-                <Text style={ui.small}>{item.category.name}</Text>
-              </Pressable>
+            {groupByCategory(person.services).map((group) => (
+              <View key={group.category.id} style={ui.group}>
+                <Text accessibilityRole="header" style={ui.label}>
+                  {group.category.name.toLocaleUpperCase("pt-BR")}
+                </Text>
+                {group.items.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={item.title}
+                    accessibilityHint={group.category.name}
+                    accessibilityState={{ checked: service === item.id }}
+                    onPress={() => setService(item.id)}
+                    style={({ pressed }) => [
+                      ui.card,
+                      {
+                        minHeight: 48,
+                        backgroundColor:
+                          service === item.id
+                            ? theme.colors.pale
+                            : theme.colors.surface,
+                        opacity: pressed ? 0.7 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={ui.section}>{item.title}</Text>
+                  </Pressable>
+                ))}
+              </View>
             ))}
           </View>
           <OminiInput

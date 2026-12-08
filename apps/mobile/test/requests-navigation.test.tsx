@@ -286,6 +286,11 @@ async function clientEntry() {
   await screen.findByText("De que você precisa hoje?");
 }
 async function openForm() {
+  // The home is an entry point: a category tile opens the results screen.
+  if (!screen.queryByRole("button", { name: "Ver perfil de Marina Elétrica" }))
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Eletricista" }),
+    );
   await fireEvent.press(
     await screen.findByRole("button", {
       name: "Ver perfil de Marina Elétrica",
@@ -730,6 +735,9 @@ test("guest request intent survives login and never creates before explicit revi
   await fireEvent.press(screen.getByText("Explorar Omini"));
   await fireEvent.press(screen.getByText("Buscar profissionais reais"));
   await fireEvent.press(
+    await screen.findByRole("button", { name: "Eletricista" }),
+  );
+  await fireEvent.press(
     await screen.findByRole("button", {
       name: "Ver perfil de Marina Elétrica",
     }),
@@ -838,13 +846,27 @@ test("search context in a different municipality reaches review and POST without
     neighborhood: "Próspera",
   });
   await clientEntry();
-  await testRouter.push("/client/search");
-  await fireEvent.press(await screen.findByText("Filtrar por localidade"));
+  await fireEvent.press(
+    await screen.findByRole("button", {
+      name: "Cidade da busca: Araranguá — SC. Alterar cidade",
+    }),
+  );
   await fireEvent.changeText(
-    screen.getByLabelText("Filtrar cidade"),
+    screen.getByLabelText("Cidade da busca"),
     "Criciúma",
   );
-  await fireEvent.press(screen.getByText("Pesquisar profissionais"));
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Criciúma — SC" }),
+  );
+  // The dialog closes on selection and the home keeps the chosen city.
+  await screen.findByRole("button", {
+    name: "Cidade da busca: Criciúma — SC. Alterar cidade",
+  });
+  expect(screen.queryByLabelText("Cidade da busca")).toBeNull();
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Eletricista" }),
+  );
+  await screen.findByText("1 profissional de Eletricista em Criciúma");
   expect(screen.queryByLabelText("Filtrar bairro")).toBeNull();
   await openForm();
   expect(screen.getByText("Atendimento em Criciúma, SC")).toBeTruthy();
@@ -971,6 +993,30 @@ test("legacy pending payload is read without mutation or automatic submission an
   expect(screen.queryByText(/Polícia rodoviária/)).toBeNull();
 });
 
+test("home shows the client's open request and opens it; finished requests disappear", async () => {
+  await clientEntry();
+  await screen.findByRole("header", { name: "Como funciona" });
+  expect(screen.queryByRole("header", { name: "Sua solicitação" })).toBeNull();
+  await openForm();
+  await send();
+  await fireEvent.press(screen.getByRole("button", { name: "Entendi" }));
+  await testRouter.push("/client");
+  expect(
+    await screen.findByRole("header", { name: "Sua solicitação" }),
+  ).toBeTruthy();
+  const card = screen.getByRole("button", { name: "Instalação de tomadas" });
+  expect(
+    screen.getByText("Solicitação enviada · Marina Elétrica"),
+  ).toBeTruthy();
+  await fireEvent.press(card);
+  await screen.findByRole("header", { name: "Detalhes da solicitação" });
+  expect(screen).toHavePathname(`/client/requests/${rows[0].id}`);
+  rows[0].status = "CANCELLED";
+  await testRouter.push("/client");
+  await screen.findByRole("header", { name: "Como funciona" });
+  await act(async () => undefined);
+  expect(screen.queryByRole("header", { name: "Sua solicitação" })).toBeNull();
+});
 test("sent feedback is dismissible without cancellation and opens only the newly created request", async () => {
   await clientEntry();
   await openForm();
