@@ -1,22 +1,25 @@
 import { ProviderReviews } from "../reviews/ProviderReviews";
-import { Text, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import type { ProviderServiceRecord } from "@omini/shared";
 import { router } from "expo-router";
 import {
   ScreenContainer,
   PrimaryButton,
   TextButton,
   Feedback,
-  ActionRow,
   EmptyState,
   ui,
 } from "../components/ui";
 import { useOwnProvider } from "./hooks";
-import { RemoteStatus } from "./components";
+import { categoryIcon, RemoteStatus } from "./components";
 import { ProviderHeader, StepRow } from "./provider/FlowUI";
 import { ManagedItem } from "./provider/ManagedItem";
 import { useProviderNotice } from "./provider/feedback";
-import { groupByCategory } from "./service-groups";
+import { groupByCategory, type CategoryGroup } from "./service-groups";
 import { theme } from "../theme";
+import { groupByState } from "../location/states";
 export function ProviderGuest() {
   return (
     <ScreenContainer>
@@ -156,18 +159,15 @@ export function ProviderProfileOverview() {
           <ProviderReviews providerId={result.data.id} own />
         </>
       )}
-      <ActionRow
-        title="Onde atendo"
-        description="Cidades atendidas"
-        icon="location-outline"
-        onPress={() => router.replace("/provider/areas", { withAnchor: true })}
-      />
     </ScreenContainer>
   );
 }
 export function ProviderServices() {
   const result = useOwnProvider();
   const notice = useProviderNotice("services");
+  // Categories start collapsed; a single category is always shown open.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const groups = groupByCategory(result.data?.services ?? []);
   return (
     <ScreenContainer>
       <ProviderHeader
@@ -215,34 +215,20 @@ export function ProviderServices() {
               icon="construct-outline"
             />
           )}
-          {groupByCategory(result.data.services).map((group) => (
-            <View
+          {groups.map((group) => (
+            <ServiceGroupCard
               key={group.category.id}
-              style={[ui.card, { gap: theme.space.xs }]}
+              group={group}
+              open={groups.length === 1 || expanded.has(group.category.id)}
+              onToggle={() =>
+                setExpanded((old) => {
+                  const next = new Set(old);
+                  if (!next.delete(group.category.id))
+                    next.add(group.category.id);
+                  return next;
+                })
+              }
             >
-              <View
-                style={{
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  justifyContent: "space-between",
-                  alignItems: "baseline",
-                  gap: theme.space.xs,
-                }}
-              >
-                <Text accessibilityRole="header" style={ui.section}>
-                  {group.category.name}
-                </Text>
-                <Text style={ui.small}>
-                  {group.active} de {group.items.length}{" "}
-                  {group.items.length === 1 ? "ativo" : "ativos"}
-                </Text>
-              </View>
-              {!group.category.isActive && (
-                <Text style={ui.small}>
-                  Categoria indisponível no momento: estes serviços não aparecem
-                  para clientes.
-                </Text>
-              )}
               {group.items.map((service) => (
                 <ManagedItem
                   key={service.id}
@@ -281,11 +267,91 @@ export function ProviderServices() {
                   }}
                 />
               )}
-            </View>
+            </ServiceGroupCard>
           ))}
         </>
       )}
     </ScreenContainer>
+  );
+}
+/** One category: a compact summary that expands into its services. */
+function ServiceGroupCard({
+  group,
+  open,
+  onToggle,
+  children,
+}: {
+  group: CategoryGroup<ProviderServiceRecord>;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const { category, items, active } = group;
+  const count = `${active} de ${items.length} ${items.length === 1 ? "ativo" : "ativos"}`;
+  return (
+    <View
+      style={[
+        ui.card,
+        { gap: theme.space.xs, paddingVertical: theme.space.sm },
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${category.name}. ${items.length} ${items.length === 1 ? "serviço" : "serviços"}, ${count}.`}
+        accessibilityHint={open ? "Recolhe os serviços" : "Mostra os serviços"}
+        accessibilityState={{ expanded: open }}
+        onPress={onToggle}
+        style={({ pressed }) => [
+          ui.row,
+          { minHeight: 56, opacity: pressed ? 0.7 : 1 },
+        ]}
+      >
+        <View
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: theme.radii.small,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: theme.colors.pale,
+          }}
+        >
+          <Ionicons
+            name={categoryIcon(category.slug)}
+            size={22}
+            color={theme.colors.ink}
+            accessible={false}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: theme.space.xxs }}>
+          <Text accessibilityRole="header" style={ui.section}>
+            {category.name}
+          </Text>
+          <Text style={ui.small}>
+            {items.length} {items.length === 1 ? "serviço" : "serviços"} ·{" "}
+            {count}
+          </Text>
+        </View>
+        <Ionicons
+          name={open ? "chevron-up" : "chevron-down"}
+          size={20}
+          color={theme.colors.ink}
+          accessible={false}
+        />
+      </Pressable>
+      {!open && (
+        <Text style={ui.small} numberOfLines={1}>
+          {items.map((s) => s.title).join(" · ")}
+        </Text>
+      )}
+      {!category.isActive && (
+        <Text style={ui.small}>
+          Categoria indisponível no momento: estes serviços não aparecem para
+          clientes.
+        </Text>
+      )}
+      {open && children}
+    </View>
   );
 }
 export function ProviderAreas() {
@@ -301,7 +367,7 @@ export function ProviderAreas() {
         back
       />
       <PrimaryButton
-        title="Adicionar área"
+        title="Adicionar cidades"
         disabled={!result.data}
         onPress={() => {
           notice.clear();
@@ -315,35 +381,101 @@ export function ProviderAreas() {
           {!result.data.areas.length && (
             <EmptyState
               title="Onde você pode ajudar?"
-              description="Adicione uma cidade e a respectiva UF. A cobertura inclui todo o município."
+              description="Marque uma ou mais cidades. A cobertura inclui todo o município."
               icon="location-outline"
             />
           )}
-          {result.data.areas.map((area) => (
-            <ManagedItem
-              key={area.id}
-              kind="area"
-              name={`${area.city}/${area.state}`}
-              description="Atendimento em toda a cidade"
-              active={area.isActive}
-              onEdit={() => {
-                notice.clear();
-                router.push({
-                  pathname: "/provider/areas/edit",
-                  params: { id: area.id },
-                });
-              }}
-              onToggle={() =>
-                result.api.updateArea(area.id, { isActive: !area.isActive })
-              }
-              onChanged={(message) => {
-                notice.success("areas", message);
-                result.reload();
-              }}
-            />
+          {result.data.areas.length > 0 && (
+            <Text style={ui.small}>
+              {plural(
+                result.data.areas.length,
+                "cidade cadastrada",
+                "cidades cadastradas",
+              )}
+              {" · "}
+              {plural(
+                result.data.areas.filter((area) => area.isActive).length,
+                "ativa",
+                "ativas",
+              )}
+            </Text>
+          )}
+          {groupByState(result.data.areas).map((group) => (
+            <View
+              key={group.state}
+              style={[ui.card, { gap: 0, paddingVertical: theme.space.sm }]}
+            >
+              <View style={[ui.row, { paddingBottom: theme.space.xs }]}>
+                <View style={areaStyles.ufTile}>
+                  <Text style={areaStyles.ufText}>{group.state}</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text accessibilityRole="header" style={areaStyles.stateName}>
+                    {group.name}
+                  </Text>
+                  <Text style={[ui.small, { fontSize: theme.type.caption }]}>
+                    {plural(group.items.length, "cidade", "cidades")}
+                  </Text>
+                </View>
+              </View>
+              {group.items.map((area) => (
+                <View key={area.id} style={areaStyles.divider}>
+                  <ManagedItem
+                    row
+                    kind="area"
+                    name={area.city}
+                    label={`${area.city} — ${area.state}`}
+                    description="Atendimento em toda a cidade"
+                    active={area.isActive}
+                    onEdit={() => {
+                      notice.clear();
+                      router.push({
+                        pathname: "/provider/areas/edit",
+                        params: { id: area.id },
+                      });
+                    }}
+                    onToggle={() =>
+                      result.api.updateArea(area.id, {
+                        isActive: !area.isActive,
+                      })
+                    }
+                    onChanged={(message) => {
+                      notice.success("areas", message);
+                      result.reload();
+                    }}
+                  />
+                </View>
+              ))}
+            </View>
           ))}
         </>
       )}
     </ScreenContainer>
   );
 }
+function plural(n: number, one: string, many: string) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+const areaStyles = StyleSheet.create({
+  ufTile: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radii.small,
+    backgroundColor: theme.colors.pale,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ufText: {
+    fontFamily: theme.fonts.bold,
+    fontSize: theme.type.small,
+    color: theme.colors.ink,
+    letterSpacing: 0.5,
+  },
+  stateName: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: theme.type.body,
+    lineHeight: 22,
+    color: theme.colors.ink,
+  },
+  divider: { borderTopWidth: 1, borderTopColor: theme.colors.border },
+});

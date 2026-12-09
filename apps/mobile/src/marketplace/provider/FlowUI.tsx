@@ -137,7 +137,7 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
     },
     {
       title: "Quando apareço na busca?",
-      text: "Seu perfil precisa estar ativo, com um serviço ativo em categoria disponível e uma área de atendimento ativa. A apresentação é opcional.",
+      text: "Seu perfil precisa estar ativo, com um serviço ativo em categoria disponível e uma cidade de atendimento ativa. A apresentação é opcional.",
     },
   ],
   services: [
@@ -147,15 +147,15 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
     },
     {
       title: "Como editar?",
-      text: 'Toque em "Gerenciar" no serviço e depois em "Editar serviço".',
+      text: 'Toque em "Editar" no serviço e depois em "Editar serviço".',
     },
     {
       title: "Como desativar?",
-      text: 'Toque em "Gerenciar" e depois em "Desativar serviço". Ele não aparecerá na busca, mas continuará salvo.',
+      text: 'Toque em "Editar" no serviço e depois em "Desativar serviço". Ele não aparecerá na busca, mas continuará salvo.',
     },
     {
       title: "Como reativar?",
-      text: 'Toque em "Gerenciar" e depois em "Reativar serviço". Confira a confirmação para voltar a exibi-lo.',
+      text: 'Toque em "Editar" no serviço e depois em "Reativar serviço". Confira a confirmação para voltar a exibi-lo.',
     },
   ],
   profile: [
@@ -165,21 +165,21 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
     },
     {
       title: "Onde atendo",
-      text: "Informe cidades e UFs na área de atendimento. Nome, e-mail e saída da conta ficam em Minha conta.",
+      text: 'As cidades ficam em "Onde atendo", no painel. Nome, e-mail e saída da conta ficam em Minha conta.',
     },
   ],
   areas: [
     {
       title: "Como informar onde atendo?",
-      text: 'Toque em "Adicionar área". Busque e selecione o município. O estado será preenchido automaticamente.',
+      text: 'Toque em "Adicionar cidades", busque e marque quantas cidades quiser de uma vez. O estado é preenchido automaticamente.',
     },
     {
       title: "Atendo toda a cidade",
       text: "Cada cidade cadastrada inclui atendimento em todo o município.",
     },
     {
-      title: "Como alterar uma área?",
-      text: 'Toque em "Gerenciar" no local. Você pode editar, desativar ou reativar sem apagar o cadastro.',
+      title: "Como alterar uma cidade?",
+      text: "Toque na cidade. Você pode editar, desativar ou reativar sem apagar o cadastro. A lista fica em ordem alfabética, separada por estado.",
     },
   ],
   "service-form": [
@@ -199,7 +199,7 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
   "area-form": [
     {
       title: "Cidade e estado",
-      text: "Digite parte do nome e escolha uma sugestão, como Araranguá — SC. A UF é automática. Digitar sem selecionar não confirma o município.",
+      text: "Toque no campo e escolha na lista, ou digite parte do nome, como Arara. Marque quantas cidades quiser. A UF é automática; digitar sem marcar não confirma o município.",
     },
     {
       title: "Cobertura municipal",
@@ -390,6 +390,13 @@ export function useFormExit(dirty: boolean, busy: boolean, fallback: Href) {
     disable();
     router.dismissTo(destination);
   };
+  /** Leaves a saved form for the next step in its place (back skips the form). */
+  const replace = (destination: Href) => {
+    setAllowed(true);
+    setLeaving(false);
+    disable();
+    router.replace(destination);
+  };
   const discard = () => {
     const next = pending.current;
     pending.current = null;
@@ -400,6 +407,7 @@ export function useFormExit(dirty: boolean, busy: boolean, fallback: Href) {
   return {
     leave,
     finish,
+    replace,
     dialog: (
       <FlowDialog
         visible={leaving}

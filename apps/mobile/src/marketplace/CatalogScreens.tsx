@@ -9,13 +9,14 @@ import {
 } from "@omini/shared";
 import { ProviderReviews } from "../reviews/ProviderReviews";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
   useState,
   type ComponentRef,
 } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   Redirect,
@@ -566,63 +567,20 @@ function LoadedDetail({
 }) {
   const result = useRemote(useCallback(() => api.provider(id), [id]));
   const person = result.data;
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const groups = groupByCategory(person?.services ?? []);
   return (
     <ScreenContainer>
       <Header title="Conheça o profissional" back />
       <RemoteStatus {...result} />
       {person && (
         <>
-          <View style={ui.darkCard}>
-            <Avatar
-              initials={person.professionalName
-                .split(/\s+/)
-                .map((p) => p[0])
-                .slice(0, 2)
-                .join("")
-                .toUpperCase()}
-              large
-            />
-            <Text style={[ui.title, ui.onDark]}>{person.professionalName}</Text>
-            <Text style={[ui.text, ui.onDarkMuted]}>
-              {person.bio || "Descrição não informada."}
-            </Text>
-          </View>
-          <ProviderReviews providerId={person.id} />
-          <SectionHeading title="Serviços oferecidos" />
-          {groupByCategory(person.services).map((group) => (
-            <View key={group.category.id} style={ui.card}>
-              <Text accessibilityRole="header" style={ui.label}>
-                {group.category.name.toLocaleUpperCase("pt-BR")}
-              </Text>
-              {group.items.map((service, index) => (
-                <View
-                  key={service.id}
-                  style={{
-                    gap: theme.space.xs,
-                    ...(index > 0 && {
-                      paddingTop: theme.space.sm,
-                      borderTopWidth: 1,
-                      borderTopColor: theme.colors.border,
-                    }),
-                  }}
-                >
-                  <Text style={ui.section}>{service.title}</Text>
-                  {!!service.description && (
-                    <Text style={ui.text}>{service.description}</Text>
-                  )}
-                </View>
-              ))}
-            </View>
-          ))}
-          <SectionHeading title="Áreas de atendimento" />
-          {person.areas.map((area) => (
-            <View key={area.id} style={ui.card}>
-              <Text style={ui.section}>
-                {area.city}/{area.state}
-              </Text>
-              <Text style={ui.text}>Atendimento em toda a cidade</Text>
-            </View>
-          ))}
+          <ProviderProfile
+            name={person.professionalName}
+            categories={groups.map((g) => g.category.name)}
+            services={person.services.length}
+            cities={person.areas.length}
+          />
           <PrimaryButton
             title="Solicitar serviço"
             onPress={() =>
@@ -632,8 +590,287 @@ function LoadedDetail({
               })
             }
           />
+          <ProviderAbout bio={person.bio} areas={person.areas} />
+          <SectionHeading title="Serviços oferecidos" />
+          {groups.map((group) => {
+            const expanded = open.has(group.category.id);
+            const count = `${group.items.length} ${group.items.length === 1 ? "serviço" : "serviços"}`;
+            return (
+              <View
+                key={group.category.id}
+                style={[ui.card, { paddingVertical: theme.space.sm }]}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${group.category.name}. ${count}.`}
+                  accessibilityHint={
+                    expanded ? "Recolhe os serviços" : "Mostra os serviços"
+                  }
+                  accessibilityState={{ expanded }}
+                  onPress={() =>
+                    setOpen((old) => {
+                      const next = new Set(old);
+                      if (!next.delete(group.category.id))
+                        next.add(group.category.id);
+                      return next;
+                    })
+                  }
+                  style={({ pressed }) => [
+                    ui.row,
+                    { minHeight: 48, opacity: pressed ? 0.7 : 1 },
+                  ]}
+                >
+                  <View style={detail.iconTile}>
+                    <Ionicons
+                      name={categoryIcon(group.category.slug)}
+                      size={22}
+                      color={theme.colors.ink}
+                      accessible={false}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text accessibilityRole="header" style={ui.section}>
+                      {group.category.name}
+                    </Text>
+                    <Text style={ui.small} numberOfLines={expanded ? 0 : 1}>
+                      {expanded
+                        ? count
+                        : group.items.map((s) => s.title).join(" · ")}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={expanded ? "chevron-up" : "chevron-down"}
+                    size={20}
+                    color={theme.colors.ink}
+                    accessible={false}
+                  />
+                </Pressable>
+                {expanded &&
+                  group.items.map((service) => (
+                    <View
+                      key={service.id}
+                      style={{
+                        gap: theme.space.xxs,
+                        paddingTop: theme.space.sm,
+                        borderTopWidth: 1,
+                        borderTopColor: theme.colors.border,
+                      }}
+                    >
+                      <Text
+                        style={[
+                          ui.text,
+                          {
+                            color: theme.colors.ink,
+                            fontFamily: theme.fonts.semibold,
+                          },
+                        ]}
+                      >
+                        {service.title}
+                      </Text>
+                      {!!service.description && (
+                        <Text style={ui.small}>{service.description}</Text>
+                      )}
+                    </View>
+                  ))}
+              </View>
+            );
+          })}
+          <ProviderReviews providerId={person.id} />
         </>
       )}
     </ScreenContainer>
+  );
+}
+const MAX_CITIES = 6;
+const detail = StyleSheet.create({
+  profile: {
+    ...ui.card,
+    ...theme.shadow,
+    alignItems: "center",
+    paddingTop: theme.space.lg,
+    gap: theme.space.xs,
+  },
+  stats: {
+    flexDirection: "row",
+    alignSelf: "stretch",
+    marginTop: theme.space.sm,
+    paddingTop: theme.space.md,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+  },
+  stat: { flex: 1, alignItems: "center", gap: 2 },
+  statValue: {
+    fontFamily: theme.fonts.bold,
+    fontSize: theme.type.section,
+    color: theme.colors.ink,
+    letterSpacing: -0.4,
+  },
+  statDivider: { width: 1, backgroundColor: theme.colors.border },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.xs },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: theme.space.sm,
+    paddingVertical: 7,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.background,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  chipCity: {
+    fontFamily: theme.fonts.medium,
+    fontSize: theme.type.small,
+    color: theme.colors.ink,
+  },
+  chipState: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: theme.type.caption,
+    color: theme.colors.subtle,
+  },
+  iconTile: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radii.small + 2,
+    backgroundColor: theme.colors.pale,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
+function initialsOf(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+function ProviderProfile({
+  name,
+  categories,
+  services,
+  cities,
+}: {
+  name: string;
+  categories: string[];
+  services: number;
+  cities: number;
+}) {
+  const stats = [
+    { value: services, label: services === 1 ? "serviço" : "serviços" },
+    {
+      value: categories.length,
+      label: categories.length === 1 ? "categoria" : "categorias",
+    },
+    { value: cities, label: cities === 1 ? "cidade" : "cidades" },
+  ];
+  return (
+    <View style={detail.profile}>
+      <Avatar initials={initialsOf(name)} large />
+      <Text
+        accessibilityRole="header"
+        style={[ui.section, { textAlign: "center", marginTop: theme.space.xs }]}
+      >
+        {name}
+      </Text>
+      {categories.length > 0 && (
+        <Text style={[ui.small, { textAlign: "center" }]}>
+          {categories.join(" · ")}
+        </Text>
+      )}
+      <View style={detail.stats}>
+        {stats.map((stat, index) => (
+          <Fragment key={stat.label}>
+            {index > 0 && <View style={detail.statDivider} />}
+            <View
+              accessible
+              accessibilityLabel={`${stat.value} ${stat.label}`}
+              style={detail.stat}
+            >
+              <Text style={detail.statValue}>{stat.value}</Text>
+              <Text style={[ui.small, { fontSize: theme.type.caption }]}>
+                {stat.label}
+              </Text>
+            </View>
+          </Fragment>
+        ))}
+      </View>
+    </View>
+  );
+}
+function ProviderAbout({
+  bio,
+  areas,
+}: {
+  bio?: string | null;
+  areas: readonly { id: string; city: string; state: string }[];
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? areas : areas.slice(0, MAX_CITIES);
+  const hidden = areas.length - shown.length;
+  if (!bio && !areas.length) return null;
+  return (
+    <View style={[ui.card, { gap: theme.space.md }]}>
+      {!!bio && (
+        <View style={{ gap: theme.space.xs }}>
+          <Text accessibilityRole="header" style={ui.label}>
+            SOBRE
+          </Text>
+          <Text style={[ui.text, { color: theme.colors.ink }]}>{bio}</Text>
+        </View>
+      )}
+      {areas.length > 0 && (
+        <View style={{ gap: theme.space.sm }}>
+          <Text accessibilityRole="header" style={ui.label}>
+            ONDE ATENDE
+          </Text>
+          <View
+            accessible
+            accessibilityLabel={`Atende em ${areas.map((a) => `${a.city} — ${a.state}`).join(", ")}`}
+            style={detail.chips}
+          >
+            {shown.map((area) => (
+              <View key={area.id} style={detail.chip}>
+                <Ionicons
+                  name="location-sharp"
+                  size={14}
+                  color={theme.colors.focus}
+                />
+                <Text style={detail.chipCity}>{area.city}</Text>
+                <Text style={detail.chipState}>{area.state}</Text>
+              </View>
+            ))}
+          </View>
+          {(hidden > 0 || all) && areas.length > MAX_CITIES && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setAll((v) => !v)}
+              style={({ pressed }) => ({
+                alignSelf: "flex-start",
+                minHeight: 44,
+                justifyContent: "center",
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
+              <Text
+                style={[
+                  ui.small,
+                  {
+                    color: theme.colors.ink,
+                    fontFamily: theme.fonts.semibold,
+                    textDecorationLine: "underline",
+                  },
+                ]}
+              >
+                {all
+                  ? "Mostrar menos cidades"
+                  : `Ver mais ${hidden} ${hidden === 1 ? "cidade" : "cidades"}`}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+    </View>
   );
 }

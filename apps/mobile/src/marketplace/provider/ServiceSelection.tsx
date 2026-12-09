@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   serviceIdentity,
   type CatalogCategory,
@@ -179,6 +180,13 @@ export function ServiceSelection({
       setUncertain(false);
       intent.current = null;
       notice.success("services", "Serviços salvos.");
+      // First setup goes straight to the cities; otherwise back to the list.
+      if (!profile.areas.length)
+        exit.replace({
+          pathname: "/provider/areas/edit",
+          params: { after: "services" },
+        });
+      else exit.finish();
     } catch (e) {
       if (
         manager.state.user?.id !== owner ||
@@ -206,28 +214,7 @@ export function ServiceSelection({
         onBack={exit.leave}
       />
       {saved ? (
-        <>
-          <Feedback error={false} message="Serviços salvos." />
-          <Text style={ui.text}>
-            {saved.created} novos · {saved.existing} já cadastrados. Descrições
-            existentes e serviços pausados foram preservados.
-          </Text>
-          <PrimaryButton
-            title="Configurar cidades"
-            onPress={() => exit.finish("/provider/areas")}
-          />
-          <PrimaryButton
-            secondary
-            title="Adicionar outra categoria"
-            onPress={() => {
-              setSaved(null);
-              setSelected([]);
-              setCategoryId("");
-              setStep(0);
-            }}
-          />
-          <TextButton title="Ver meus serviços" onPress={() => exit.finish()} />
-        </>
+        <Feedback error={false} message="Serviços salvos." />
       ) : (
         <>
           <Text style={ui.small}>
@@ -387,10 +374,57 @@ export function ServiceSelection({
                   style={ui.card}
                   key={serviceIdentity(s.categoryId, s.title)}
                 >
-                  <Text style={ui.section}>{s.title}</Text>
-                  <Text style={ui.small}>
-                    {categories.find((c) => c.id === s.categoryId)?.name}
-                  </Text>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "flex-start",
+                      gap: theme.space.sm,
+                    }}
+                  >
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={ui.section}>{s.title}</Text>
+                      <Text style={ui.small}>
+                        {categories.find((c) => c.id === s.categoryId)?.name}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remover ${s.title}`}
+                      accessibilityState={{ disabled }}
+                      disabled={disabled}
+                      onPress={() =>
+                        setSelected((old) => old.filter((_, n) => n !== i))
+                      }
+                      style={({ pressed }) => ({
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: theme.space.xxs,
+                        minHeight: 40,
+                        paddingHorizontal: theme.space.sm,
+                        borderRadius: theme.radii.pill,
+                        borderWidth: 1,
+                        borderColor: theme.colors.danger,
+                        backgroundColor: theme.colors.dangerSurface,
+                        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
+                      })}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={18}
+                        color={theme.colors.danger}
+                        accessible={false}
+                      />
+                      <Text
+                        style={{
+                          fontFamily: theme.fonts.semibold,
+                          fontSize: theme.type.small,
+                          color: theme.colors.danger,
+                        }}
+                      >
+                        Remover
+                      </Text>
+                    </Pressable>
+                  </View>
                   <OminiInput
                     label="Descrição (opcional)"
                     accessibilityLabel={`Descrição de ${s.title}`}
@@ -404,13 +438,6 @@ export function ServiceSelection({
                           n === i ? { ...v, description } : v,
                         ),
                       )
-                    }
-                  />
-                  <TextButton
-                    title={`Remover ${s.title}`}
-                    disabled={disabled}
-                    onPress={() =>
-                      setSelected((old) => old.filter((_, n) => n !== i))
                     }
                   />
                 </View>

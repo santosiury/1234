@@ -305,6 +305,13 @@ async function fillAndReview() {
   await fireEvent.press(
     screen.getByRole("radio", { name: "Instalação de tomadas" }),
   );
+  // Services are grouped by category; a single category starts open.
+  expect(
+    screen.getByRole("button", {
+      name: "Eletricista. 1 serviço. Selecionado: Instalação de tomadas.",
+      expanded: true,
+    }),
+  ).toBeTruthy();
   await fireEvent.changeText(
     screen.getByLabelText("Descrição do atendimento"),
     "Preciso instalar duas tomadas na sala.",
@@ -372,6 +379,9 @@ test("client reviews and sends once, provider executes, client reopens then conf
   await detail();
   await confirm("Aceitar");
   await screen.findByText("Aceita");
+  // One clear next step for the provider, with the progress tracker in the summary.
+  expect(screen.getByText("Combine e inicie o atendimento")).toBeTruthy();
+  expect(screen.getByLabelText("Etapa 2 de 4: Aceite")).toBeTruthy();
   await confirm("Iniciar atendimento");
   await screen.findByText("Em andamento");
   await confirm("Informar conclusão");

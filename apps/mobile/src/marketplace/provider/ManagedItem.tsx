@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   Badge,
   Feedback,
@@ -18,7 +19,13 @@ export function ManagedItem({
   onToggle,
   onChanged,
   nested = false,
+  row = false,
+  label,
 }: {
+  /** Compact list row: the whole line opens the menu. */
+  row?: boolean;
+  /** Full name for screen readers and the menu title (defaults to name). */
+  label?: string;
   /** Row inside a grouped card: no own border, inactive badge only. */
   nested?: boolean;
   kind: "service" | "area";
@@ -36,8 +43,15 @@ export function ManagedItem({
   const [error, setError] = useState("");
   const inFlight = useRef(false);
   const trigger = useRef<ComponentRef<typeof View>>(null);
-  const noun = kind === "service" ? "serviço" : "área";
+  const noun = kind === "service" ? "serviço" : "cidade";
   const toggleTitle = `${active ? "Desativar" : "Reativar"} ${noun}`;
+  const fullName = label ?? name;
+  const openMenu = () => {
+    setOpen(true);
+    setMoving(false);
+    setConfirming(false);
+    setError("");
+  };
   const close = () => {
     if (!inFlight.current) setOpen(false);
   };
@@ -55,8 +69,8 @@ export function ManagedItem({
             ? "Serviço desativado."
             : "Serviço reativado."
           : active
-            ? "Área desativada."
-            : "Área reativada.",
+            ? "Cidade desativada."
+            : "Cidade reativada.",
       );
     } catch (e) {
       setError(
@@ -72,10 +86,100 @@ export function ManagedItem({
   const explanation = active
     ? kind === "service"
       ? "Este serviço deixará de aparecer para clientes, mas continuará salvo. Você pode reativá-lo depois."
-      : "Esta área deixará de ser usada na busca, mas continuará salva. Você pode reativá-la depois."
+      : "Esta cidade deixará de ser usada na busca, mas continuará salva. Você pode reativá-la depois."
     : kind === "service"
-      ? "O serviço voltará a aparecer quando seu perfil, a categoria e uma área de atendimento também estiverem ativos."
-      : "Esta área voltará a ser usada na busca quando seu perfil tiver um serviço ativo em categoria disponível.";
+      ? "O serviço voltará a aparecer quando seu perfil, a categoria e uma cidade de atendimento também estiverem ativos."
+      : "Esta cidade voltará a ser usada na busca quando seu perfil tiver um serviço ativo em categoria disponível.";
+  const dialog = (
+    <FlowDialog
+      visible={open}
+      title={confirming ? `${toggleTitle}?` : fullName}
+      onClose={close}
+      returnFocus={moving ? undefined : trigger}
+    >
+      <Text style={ui.small}>{description}</Text>
+      {!!error && <Feedback message={error} />}
+      {confirming ? (
+        <>
+          <Text style={ui.text}>{explanation}</Text>
+          <PrimaryButton
+            title={active ? "Confirmar desativação" : "Confirmar reativação"}
+            loading={busy}
+            onPress={() => void toggle()}
+          />
+        </>
+      ) : (
+        <>
+          <PrimaryButton
+            title={`Editar ${noun}`}
+            onPress={() => {
+              setMoving(true);
+              setOpen(false);
+              onEdit();
+            }}
+          />
+          <PrimaryButton
+            secondary
+            title={toggleTitle}
+            onPress={() => setConfirming(true)}
+          />
+        </>
+      )}
+      <TextButton title="Cancelar" disabled={busy} onPress={close} />
+    </FlowDialog>
+  );
+  if (row)
+    return (
+      <View>
+        <Pressable
+          ref={trigger}
+          accessibilityRole="button"
+          accessibilityLabel={`Editar ${noun} ${fullName}. ${description}${active ? "" : " Inativa."}`}
+          onPress={openMenu}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.space.sm,
+            minHeight: 52,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Ionicons
+            name={active ? "location-sharp" : "location-outline"}
+            size={18}
+            color={active ? theme.colors.focus : theme.colors.subtle}
+          />
+          <Text
+            numberOfLines={1}
+            style={[
+              ui.text,
+              {
+                flex: 1,
+                color: active ? theme.colors.ink : theme.colors.subtle,
+                fontFamily: theme.fonts.medium,
+              },
+            ]}
+          >
+            {name}
+          </Text>
+          {!active && <Badge>Inativa</Badge>}
+          <Text
+            style={[
+              ui.small,
+              { color: theme.colors.ink, fontFamily: theme.fonts.semibold },
+            ]}
+          >
+            Editar
+          </Text>
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={theme.colors.subtle}
+          />
+        </Pressable>
+        {dialog}
+      </View>
+    );
   return (
     <View
       style={
@@ -104,13 +208,8 @@ export function ManagedItem({
       <Pressable
         ref={trigger}
         accessibilityRole="button"
-        accessibilityLabel={`Gerenciar ${noun} ${name}. ${description}`}
-        onPress={() => {
-          setOpen(true);
-          setMoving(false);
-          setConfirming(false);
-          setError("");
-        }}
+        accessibilityLabel={`Editar ${noun} ${fullName}. ${description}`}
+        onPress={openMenu}
         style={({ pressed }) => ({
           minWidth: 44,
           minHeight: 48,
@@ -127,46 +226,10 @@ export function ManagedItem({
             color: theme.colors.ink,
           }}
         >
-          Gerenciar →
+          Editar →
         </Text>
       </Pressable>
-      <FlowDialog
-        visible={open}
-        title={confirming ? `${toggleTitle}?` : `Gerenciar ${noun}`}
-        onClose={close}
-        returnFocus={moving ? undefined : trigger}
-      >
-        <Text style={ui.section}>{name}</Text>
-        <Text style={ui.small}>{description}</Text>
-        {!!error && <Feedback message={error} />}
-        {confirming ? (
-          <>
-            <Text style={ui.text}>{explanation}</Text>
-            <PrimaryButton
-              title={active ? "Confirmar desativação" : "Confirmar reativação"}
-              loading={busy}
-              onPress={() => void toggle()}
-            />
-          </>
-        ) : (
-          <>
-            <PrimaryButton
-              title={`Editar ${noun}`}
-              onPress={() => {
-                setMoving(true);
-                setOpen(false);
-                onEdit();
-              }}
-            />
-            <PrimaryButton
-              secondary
-              title={toggleTitle}
-              onPress={() => setConfirming(true)}
-            />
-          </>
-        )}
-        <TextButton title="Cancelar" disabled={busy} onPress={close} />
-      </FlowDialog>
+      {dialog}
     </View>
   );
 }

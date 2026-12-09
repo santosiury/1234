@@ -5601,11 +5601,11 @@ export function searchMunicipalities(query: string, limit = 8): Municipality[] {
     .map((row) => row.value);
 }
 export function findMunicipality(city: string, state: string) {
+  // Normalize once: doing it per row costs thousands of Unicode passes.
+  const key = normalizedCity(city),
+    uf = state.toUpperCase();
   return (
-    searchable.find(
-      (v) =>
-        v.key === normalizedCity(city) && v.value.state === state.toUpperCase(),
-    )?.value ?? null
+    searchable.find((v) => v.key === key && v.value.state === uf)?.value ?? null
   );
 }
 export function municipalityById(id: string) {

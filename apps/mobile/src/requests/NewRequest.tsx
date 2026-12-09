@@ -1,7 +1,8 @@
 import { ContactEditor } from "../contact/ContactForm";
 import { useRequestUpdates } from "./notifications/provider";
 import { useCallback, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { randomUUID } from "expo-crypto";
 import {
@@ -29,13 +30,14 @@ import {
 import { theme } from "../theme";
 import { CatalogApi } from "../marketplace/api";
 import { useRemote } from "../marketplace/hooks";
-import { RemoteStatus } from "../marketplace/components";
+import { categoryIcon, RemoteStatus } from "../marketplace/components";
 import { groupByCategory } from "../marketplace/service-groups";
 import { ProviderHeader, useFormExit } from "../marketplace/provider/FlowUI";
 import { isRequestId, RequestsApi } from "./api";
 import { pendingRequests, type PendingRequest } from "./pending";
 import { useRequestFeedback } from "./feedback";
 import { RequestRoleGate, useRequestsApi } from "./access";
+import { Initials } from "./components";
 const catalog = new CatalogApi();
 const message = (error: unknown) =>
   error instanceof AuthFailure
@@ -409,14 +411,20 @@ function CreateForm({
           else exit.leave();
         }}
       />
-      <Text style={ui.section}>{person.professionalName}</Text>
-      {!review && (
-        <>
+      <View style={[ui.card, ui.row, { gap: theme.space.sm }]}>
+        <Initials name={person.professionalName} size={48} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={ui.label}>SOLICITAÇÃO PARA</Text>
+          <Text style={ui.section}>{person.professionalName}</Text>
           {location && (
-            <Text style={ui.text}>
+            <Text style={ui.small}>
               Atendimento em {location.city}, {location.state}
             </Text>
           )}
+        </View>
+      </View>
+      {!review && (
+        <>
           {context && !contextual && (
             <Feedback message="A cidade da busca não está entre as cidades atendidas. Escolha uma opção disponível antes de continuar." />
           )}
@@ -464,12 +472,21 @@ function CreateForm({
       )}
       {review ? (
         <>
-          <View style={ui.card}>
-            <Text style={ui.section}>{selected?.title}</Text>
-            <Text style={ui.text}>{description.trim()}</Text>
-            <Text style={ui.text}>
-              Atendimento em {location?.city}, {location?.state}
-            </Text>
+          <View style={[ui.card, { gap: theme.space.md }]}>
+            <SummaryRow
+              label="SERVIÇO"
+              value={
+                selected ? `${selected.title} · ${selected.category.name}` : ""
+              }
+            />
+            <SummaryRow
+              label="CIDADE"
+              value={location ? `${location.city} — ${location.state}` : ""}
+            />
+            <SummaryRow
+              label="O QUE PRECISA SER FEITO"
+              value={description.trim()}
+            />
           </View>
           <Text style={ui.small}>
             O prestador poderá aceitar ou recusar. Não há pagamento ou
@@ -493,38 +510,11 @@ function CreateForm({
       ) : (
         <>
           <Text style={ui.section}>Qual serviço você precisa?</Text>
-          <View accessibilityRole="radiogroup" style={ui.group}>
-            {groupByCategory(person.services).map((group) => (
-              <View key={group.category.id} style={ui.group}>
-                <Text accessibilityRole="header" style={ui.label}>
-                  {group.category.name.toLocaleUpperCase("pt-BR")}
-                </Text>
-                {group.items.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="radio"
-                    accessibilityLabel={item.title}
-                    accessibilityHint={group.category.name}
-                    accessibilityState={{ checked: service === item.id }}
-                    onPress={() => setService(item.id)}
-                    style={({ pressed }) => [
-                      ui.card,
-                      {
-                        minHeight: 48,
-                        backgroundColor:
-                          service === item.id
-                            ? theme.colors.pale
-                            : theme.colors.surface,
-                        opacity: pressed ? 0.7 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={ui.section}>{item.title}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            ))}
-          </View>
+          <ServicePicker
+            services={person.services}
+            value={service}
+            onChange={setService}
+          />
           <OminiInput
             label="O que precisa ser feito?"
             accessibilityLabel="Descrição do atendimento"
@@ -547,3 +537,176 @@ function CreateForm({
     </ScreenContainer>
   );
 }
+/** Services grouped by category, like the provider panel; a category expands into radio rows. */
+function ServicePicker({
+  services,
+  value,
+  onChange,
+}: {
+  services: PublicProvider["services"];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const groups = groupByCategory(services);
+  const [open, setOpen] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        groups
+          .filter(
+            (g) => groups.length === 1 || g.items.some((i) => i.id === value),
+          )
+          .map((g) => g.category.id),
+      ),
+  );
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel="Serviço"
+      style={ui.group}
+    >
+      {groups.map((group) => {
+        const expanded = open.has(group.category.id);
+        const chosen = group.items.find((item) => item.id === value);
+        const count = `${group.items.length} ${group.items.length === 1 ? "serviço" : "serviços"}`;
+        return (
+          <View
+            key={group.category.id}
+            style={[
+              ui.card,
+              { gap: theme.space.xs, paddingVertical: theme.space.sm },
+              chosen ? { borderColor: theme.colors.focus } : null,
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${group.category.name}. ${count}${chosen ? `. Selecionado: ${chosen.title}` : ""}.`}
+              accessibilityHint={
+                expanded ? "Recolhe os serviços" : "Mostra os serviços"
+              }
+              accessibilityState={{ expanded }}
+              onPress={() =>
+                setOpen((old) => {
+                  const next = new Set(old);
+                  if (!next.delete(group.category.id))
+                    next.add(group.category.id);
+                  return next;
+                })
+              }
+              style={({ pressed }) => [
+                ui.row,
+                { minHeight: 56, opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <View style={pickerStyles.tile}>
+                <Ionicons
+                  name={categoryIcon(group.category.slug)}
+                  size={22}
+                  color={theme.colors.ink}
+                  accessible={false}
+                />
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text accessibilityRole="header" style={ui.section}>
+                  {group.category.name}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    ui.small,
+                    chosen
+                      ? {
+                          color: theme.colors.focus,
+                          fontFamily: theme.fonts.semibold,
+                        }
+                      : null,
+                  ]}
+                >
+                  {chosen ? `Selecionado: ${chosen.title}` : count}
+                </Text>
+              </View>
+              <Ionicons
+                name={expanded ? "chevron-up" : "chevron-down"}
+                size={20}
+                color={theme.colors.ink}
+                accessible={false}
+              />
+            </Pressable>
+            {expanded &&
+              group.items.map((item) => {
+                const checked = item.id === value;
+                return (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={item.title}
+                    accessibilityHint={group.category.name}
+                    accessibilityState={{ checked }}
+                    onPress={() => onChange(item.id)}
+                    style={({ pressed }) => [
+                      pickerStyles.option,
+                      checked ? pickerStyles.optionChecked : null,
+                      { opacity: pressed ? 0.7 : 1 },
+                    ]}
+                  >
+                    <Ionicons
+                      name={checked ? "radio-button-on" : "radio-button-off"}
+                      size={22}
+                      color={checked ? theme.colors.focus : theme.colors.subtle}
+                      accessible={false}
+                    />
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text style={pickerStyles.optionTitle}>{item.title}</Text>
+                      {!!item.description && (
+                        <Text style={ui.small} numberOfLines={2}>
+                          {item.description}
+                        </Text>
+                      )}
+                    </View>
+                  </Pressable>
+                );
+              })}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ gap: 2 }}>
+      <Text style={ui.label}>{label}</Text>
+      <Text style={[ui.text, { color: theme.colors.ink }]}>{value}</Text>
+    </View>
+  );
+}
+const pickerStyles = StyleSheet.create({
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radii.small,
+    backgroundColor: theme.colors.pale,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  option: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: theme.space.sm,
+    minHeight: 52,
+    padding: theme.space.sm,
+    borderRadius: theme.radii.medium,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.background,
+  },
+  optionChecked: {
+    borderColor: theme.colors.focus,
+    backgroundColor: theme.colors.pale,
+  },
+  optionTitle: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: theme.type.body,
+    lineHeight: 22,
+    color: theme.colors.ink,
+  },
+});
