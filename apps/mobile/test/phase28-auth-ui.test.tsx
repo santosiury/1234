@@ -41,6 +41,11 @@ async function login() {
     screen.getByLabelText("Senha"),
     "uma senha segura de teste",
   );
+  if (screen.queryByLabelText("Confirmar senha"))
+    await fireEvent.changeText(
+      screen.getByLabelText("Confirmar senha"),
+      "uma senha segura de teste",
+    );
   await fireEvent.press(screen.getByText("Entrar"));
 }
 test("provider-only registration retains phone across all role selections, captures WhatsApp and never requires client consent", async () => {
@@ -54,6 +59,11 @@ test("provider-only registration retains phone across all role selections, captu
     screen.getByLabelText("Senha"),
     "uma senha segura de teste",
   );
+  if (screen.queryByLabelText("Confirmar senha"))
+    await fireEvent.changeText(
+      screen.getByLabelText("Confirmar senha"),
+      "uma senha segura de teste",
+    );
   await fireEvent.changeText(
     screen.getByLabelText("Celular com DDD"),
     "48998765432",

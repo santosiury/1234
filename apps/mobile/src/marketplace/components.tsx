@@ -1,17 +1,18 @@
-import type {
-  CatalogCategory,
-  PublicProvider,
-  CityLocation,
+import {
+  cityKey,
+  type CatalogCategory,
+  type PublicProvider,
+  type CityLocation,
 } from "@omini/shared";
+import type { ComponentProps } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import {
   Avatar,
-  Badge,
   EmptyState,
   Feedback,
   PrimaryButton,
-  ServiceCategoryCard,
   ui,
 } from "../components/ui";
 import { theme } from "../theme";
@@ -47,34 +48,16 @@ export function RemoteStatus({
 const icons: Record<string, string> = {
   eletrica: "flash-outline",
   hidraulica: "water-outline",
-  alvenaria: "construct-outline",
-  pintura: "color-palette-outline",
-  limpeza: "sparkles-outline",
-  montagem: "hammer-outline",
-  informatica: "laptop-outline",
   climatizacao: "snow-outline",
 };
-export function CatalogCategoryCard({
-  category,
-}: {
-  category: CatalogCategory;
-}) {
-  return (
-    <ServiceCategoryCard
-      category={{
-        id: category.id,
-        name: category.name,
-        icon: icons[category.slug] ?? "grid-outline",
-      }}
-      onPress={() =>
-        router.push({
-          pathname: "/client/search",
-          params: { category: category.id },
-        })
-      }
-    />
-  );
+export function categoryIcon(
+  slug: CatalogCategory["slug"],
+): ComponentProps<typeof Ionicons>["name"] {
+  return (icons[slug] ?? "grid-outline") as ComponentProps<
+    typeof Ionicons
+  >["name"];
 }
+const MAX_SERVICES_ON_CARD = 2;
 export function PublicProfessionalCard({
   professional,
   location,
@@ -82,6 +65,17 @@ export function PublicProfessionalCard({
   professional: PublicProvider;
   location?: CityLocation | null;
 }) {
+  const categories = [
+    ...new Set(professional.services.map((s) => s.category.name)),
+  ];
+  const titles = professional.services.map((s) => s.title);
+  const shown = titles.slice(0, MAX_SERVICES_ON_CARD);
+  const hidden = titles.length - shown.length;
+  // Prefer the area that matches the searched city, so the card confirms it.
+  const area =
+    (location &&
+      professional.areas.find((a) => cityKey(a) === cityKey(location))) ||
+    professional.areas[0];
   return (
     <Pressable
       accessibilityRole="button"
@@ -92,7 +86,12 @@ export function PublicProfessionalCard({
           params: { id: professional.id, ...(location ?? {}) },
         })
       }
-      style={({ pressed }) => [ui.card, { opacity: pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [
+        ui.card,
+        {
+          backgroundColor: pressed ? theme.colors.pale : theme.colors.surface,
+        },
+      ]}
     >
       <View style={ui.row}>
         <Avatar
@@ -104,25 +103,52 @@ export function PublicProfessionalCard({
             .toUpperCase()}
         />
         <View style={{ flex: 1, minWidth: 0, gap: theme.space.xxs }}>
-          <Text style={ui.section}>{professional.professionalName}</Text>
-          <Text style={ui.small}>
-            {[
-              ...new Set(professional.services.map((s) => s.category.name)),
-            ].join(" · ")}
+          <Text style={ui.section} numberOfLines={2}>
+            {professional.professionalName}
+          </Text>
+          <Text style={ui.small} numberOfLines={1}>
+            {categories.join(" · ")}
           </Text>
         </View>
       </View>
-      <Text style={ui.small}>
-        {professional.areas
-          .slice(0, 2)
-          .map((a) => `${a.city} — ${a.state}`)
-          .join("\n")}
-      </Text>
+      {!!shown.length && (
+        <Text style={ui.text} numberOfLines={2}>
+          {shown.join(" · ")}
+          {hidden > 0 && <Text style={ui.small}>{`  +${hidden}`}</Text>}
+        </Text>
+      )}
+      <View
+        style={[
+          ui.row,
+          { justifyContent: "space-between", gap: theme.space.xs },
+        ]}
+      >
+        {area ? (
+          <View style={[ui.row, { flexShrink: 1, gap: theme.space.xxs }]}>
+            <Ionicons
+              name="location-outline"
+              size={14}
+              color={theme.colors.muted}
+            />
+            <Text style={ui.small} numberOfLines={1}>
+              {area.city} — {area.state}
+            </Text>
+          </View>
+        ) : (
+          <View />
+        )}
+        <Text
+          style={{
+            fontFamily: theme.fonts.semibold,
+            fontSize: theme.type.small,
+            color: theme.colors.ink,
+          }}
+        >
+          Ver perfil ›
+        </Text>
+      </View>
     </Pressable>
   );
-}
-export function CatalogNotice() {
-  return <Badge>Catálogo real · serviços locais</Badge>;
 }
 export function NoProviders() {
   return (

@@ -270,3 +270,13 @@ Esta auditoria não acessou SQL Server em nenhuma porta. Não executou SQL, migr
 O roteiro de iPhone/Samsung acima continua aplicável. Acrescentar, em ambos: interromper o app durante envio incerto, reabrir com lembrar ligado/desligado, sair/entrar enquanto houver resposta ou operação de Keychain/Keystore pendente, confirmar ausência de mensagem/navegação antiga, conferir a retomada explícita pela mesma chave e repetir offline. APIs de fornecedor, SQL/TLS, ciclo de vida físico, SecureStore nativo, teclado, gestos e performance não foram homologados por mocks ou exports.
 
 **Decisão técnica: apto para publicação isolada na branch `feature/fase-2-9-catalogo-conclusao`, após aprovação do responsável.** Os problemas comprovados foram corrigidos e a regressão local passou; os riscos residuais descritos não autorizam acesso ao banco nem lançamento público. Ainda não houve publicação, CI remoto ou homologação funcional. Não realizar merge; não iniciar a Fase 3.0.
+
+## Integração com a UX da Fase 2.8 (2026-12-09)
+
+A branch da Fase 2.8 (`0c99994`, com busca unificada do cliente, serviços agrupados, cidades múltiplas e detalhe de solicitação repaginado) foi incorporada a esta branch por merge, sem rebase nem reescrita de histórico.
+
+- **Conflitos resolvidos:** o isolamento por geração da sessão existia nas duas branches (`requests/api.ts`, `NewRequest.tsx`); manteve-se uma única verificação antes e depois do HTTP e a confirmação de feedback com geração. Na fixture de navegação, os nomes `categoryRows`/`availableCategories` foram unificados e o endpoint de categorias continua devolvendo somente categorias ativas.
+- **Regressão encontrada e corrigida:** a tela unificada de resultados (`/catalog/results`) não recarregava ao voltar do perfil. Ela agora refaz a primeira página ao recuperar o foco, mantendo a lista visível durante a atualização, para que um profissional que ficou indisponível não permaneça na tela.
+- **Testes da 2.9 adaptados à navegação atual:** os quatro testes de catálogo usam `/catalog/results` e os chips de categoria em vez de `/client/search`/`/client/categories` e da paginação antiga; continuam verificando multicategoria sem duplicidade, reinício da paginação com filtros combinados, recarga ao retornar e descarte de resposta atrasada. O texto de confirmação de envio passou a ser "Solicitação enviada!".
+- **Verificação:** API 350 testes, mobile 316 testes em 29 suítes, typecheck e lint aprovados; bundles Android/iOS gerados pelo Metro local. Sem SQL, migration ou alteração de ambiente.
+- **Pendências inalteradas:** homologação em aparelho e banco de testes desta fase; regra completa de "Informar conclusão" ainda indefinida pelo responsável.

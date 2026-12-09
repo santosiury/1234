@@ -99,6 +99,31 @@ async function main() {
   )
     throw Error("Contact migration must remain additive");
   console.log("Contact and review SQL contracts passed; no SQL was executed.");
+  const retiredSql = await readFile(
+    "prisma/migrations/20261208000000_deactivate_categories/migration.sql",
+    "utf8",
+  );
+  const retiredCode = retiredSql.replace(/^--.*$/gm, "");
+  const writes = [
+    ...retiredCode.matchAll(
+      /\b(CREATE|ALTER|DROP|DELETE|TRUNCATE|INSERT|MERGE|UPDATE)\b\s+(?:INTO |FROM )?(\[dbo\]\.\[\w+\])?/gi,
+    ),
+  ];
+  if (
+    writes.length !== 1 ||
+    writes[0][1].toUpperCase() !== "UPDATE" ||
+    writes[0][2] !== "[dbo].[ServiceCategory]" ||
+    !/SET \[isActive\] = 0, \[updatedAt\] = SYSUTCDATETIME\(\)/.test(
+      retiredCode,
+    ) ||
+    !/WHERE \[slug\] IN \(N'alvenaria', N'pintura', N'limpeza', N'montagem', N'informatica'\)\s+AND \[isActive\] = 1;/.test(
+      retiredCode,
+    )
+  )
+    throw Error("Category retirement must stay a single soft-deactivation");
+  console.log(
+    "Category retirement SQL contract passed: data-only soft deactivation; no SQL was executed.",
+  );
   console.log("Incremental requests SQL contract passed; no SQL was executed.");
   console.log(
     "Incremental authentication SQL contract passed; no SQL was executed.",

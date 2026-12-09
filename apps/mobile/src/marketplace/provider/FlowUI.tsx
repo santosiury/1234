@@ -13,7 +13,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -29,6 +28,7 @@ import {
 import { useSession } from "../../auth/session";
 import { Header, PrimaryButton, TextButton, ui } from "../../components/ui";
 import { theme } from "../../theme";
+import { KeyboardScroll } from "../../components/KeyboardScroll";
 export function focusNative(
   target: ComponentRef<typeof View> | ComponentRef<typeof Text> | null,
 ) {
@@ -69,9 +69,7 @@ export function FlowDialog({
         accessibilityViewIsModal
       >
         <StatusBar style="dark" />
-        <ScrollView
-          automaticallyAdjustKeyboardInsets
-          keyboardShouldPersistTaps="handled"
+        <KeyboardScroll
           contentContainerStyle={{
             padding: theme.space.md,
             paddingBottom: theme.space.xl,
@@ -96,7 +94,7 @@ export function FlowDialog({
             </Text>
             {children}
           </View>
-        </ScrollView>
+        </KeyboardScroll>
       </SafeAreaView>
     </Modal>
   );
@@ -139,7 +137,7 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
     },
     {
       title: "Quando apareço na busca?",
-      text: "Seu perfil precisa estar ativo, com um serviço ativo em categoria disponível e uma área de atendimento ativa. A apresentação é opcional.",
+      text: "Seu perfil precisa estar ativo, com um serviço ativo em categoria disponível e uma cidade de atendimento ativa. A apresentação é opcional.",
     },
   ],
   services: [
@@ -149,15 +147,15 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
     },
     {
       title: "Como editar?",
-      text: 'Toque em "Gerenciar" no serviço e depois em "Editar serviço".',
+      text: 'Toque em "Editar" no serviço e depois em "Editar serviço".',
     },
     {
       title: "Como desativar?",
-      text: 'Toque em "Gerenciar" e depois em "Desativar serviço". Ele não aparecerá na busca, mas continuará salvo.',
+      text: 'Toque em "Editar" no serviço e depois em "Desativar serviço". Ele não aparecerá na busca, mas continuará salvo.',
     },
     {
       title: "Como reativar?",
-      text: 'Toque em "Gerenciar" e depois em "Reativar serviço". Confira a confirmação para voltar a exibi-lo.',
+      text: 'Toque em "Editar" no serviço e depois em "Reativar serviço". Confira a confirmação para voltar a exibi-lo.',
     },
   ],
   profile: [
@@ -167,21 +165,21 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
     },
     {
       title: "Onde atendo",
-      text: "Informe cidades e UFs na área de atendimento. Nome, e-mail e saída da conta ficam em Minha conta.",
+      text: 'As cidades ficam em "Onde atendo", no painel. Nome, e-mail e saída da conta ficam em Minha conta.',
     },
   ],
   areas: [
     {
       title: "Como informar onde atendo?",
-      text: 'Toque em "Adicionar área". Informe a cidade e a sigla do estado.',
+      text: 'Toque em "Adicionar cidades", busque e marque quantas cidades quiser de uma vez. O estado é preenchido automaticamente.',
     },
     {
       title: "Atendo toda a cidade",
       text: "Cada cidade cadastrada inclui atendimento em todo o município.",
     },
     {
-      title: "Como alterar uma área?",
-      text: 'Toque em "Gerenciar" no local. Você pode editar, desativar ou reativar sem apagar o cadastro.',
+      title: "Como alterar uma cidade?",
+      text: "Toque na cidade. Você pode editar, desativar ou reativar sem apagar o cadastro. A lista fica em ordem alfabética, separada por estado.",
     },
   ],
   "service-form": [
@@ -190,18 +188,18 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
       text: "Escolha o tipo de trabalho que você faz. Por exemplo: Eletricista.",
     },
     {
-      title: "Nome do serviço",
-      text: 'Use um nome que o cliente entenda, como "Instalação de tomadas".',
+      title: "Serviços oferecidos",
+      text: 'Selecione quantos serviços quiser, inclusive de outras categorias. Se sua especialidade não aparecer, escolha "Outro serviço". Na edição, o nome pode ser alterado individualmente.',
     },
     {
       title: "Descrição opcional",
-      text: "Conte o que está incluído no serviço. Se preferir, deixe em branco. Ao salvar, você volta à lista.",
+      text: "Confira a descrição sugerida de cada serviço. Você pode personalizar ou apagar o texto antes de salvar. Serviços existentes continuam com suas próprias descrições.",
     },
   ],
   "area-form": [
     {
       title: "Cidade e estado",
-      text: "Informe a cidade e a sigla do estado. Por exemplo: Araranguá e SC.",
+      text: "Toque no campo e escolha na lista, ou digite parte do nome, como Arara. Marque quantas cidades quiser. A UF é automática; digitar sem marcar não confirma o município.",
     },
     {
       title: "Cobertura municipal",
@@ -386,11 +384,18 @@ export function useFormExit(dirty: boolean, busy: boolean, fallback: Href) {
     },
   );
   const leave = () => router.dismissTo(fallback);
-  const finish = () => {
+  const finish = (destination = fallback) => {
     setAllowed(true);
     setLeaving(false);
     disable();
-    router.dismissTo(fallback);
+    router.dismissTo(destination);
+  };
+  /** Leaves a saved form for the next step in its place (back skips the form). */
+  const replace = (destination: Href) => {
+    setAllowed(true);
+    setLeaving(false);
+    disable();
+    router.replace(destination);
   };
   const discard = () => {
     const next = pending.current;
@@ -402,6 +407,7 @@ export function useFormExit(dirty: boolean, busy: boolean, fallback: Href) {
   return {
     leave,
     finish,
+    replace,
     dialog: (
       <FlowDialog
         visible={leaving}

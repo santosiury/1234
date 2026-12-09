@@ -286,7 +286,7 @@ test("completed request offers a voluntary later review, publishes selected real
     "Atendimento cuidadoso.",
   );
   await fireEvent.press(screen.getByText("Publicar avaliação"));
-  await screen.findByText("Avaliação publicada · 5 ⭐");
+  await screen.findByText("Sua avaliação foi registrada · 5 ⭐");
   expect(published).toEqual([{ rating: 5, comment: "Atendimento cuidadoso." }]);
   expect(screen.queryByText("Avalie o atendimento")).toBeNull();
 });
@@ -441,7 +441,9 @@ test("provider submits an anonymous protected review of the client and returns d
   expect(screen.getByText(/Envie até 14 dias após a conclusão/)).toBeTruthy();
   await fireEvent.press(screen.getByRole("radio", { name: "2 estrelas" }));
   await fireEvent.press(screen.getByText("Publicar avaliação"));
-  expect(await screen.findByText("Avaliação recebida · 2 ⭐")).toBeTruthy();
+  expect(
+    await screen.findByText("Sua avaliação foi registrada · 2 ⭐"),
+  ).toBeTruthy();
   expect(screen).toHavePathname(`/provider/requests/${requestId}`);
   expect(published).toEqual([{ rating: 2, comment: null }]);
   expect(screen.queryByText(/Sua avaliação será pública/)).toBeNull();
@@ -524,16 +526,14 @@ test.each([
         extraHeaders,
       );
     });
-    const post = jest
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue({
-        ok: false,
-        status: statusCode,
-        json: async () => ({
-          code: errorCode,
-          message: "private server detail",
-        }),
-      } as Response);
+    const post = jest.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: false,
+      status: statusCode,
+      json: async () => ({
+        code: errorCode,
+        message: "private server detail",
+      }),
+    } as Response);
     await login();
     await testRouter.push(`/${side}/requests/${requestId}`);
     await fireEvent.press(await screen.findByText("Avalie o atendimento"));
@@ -590,7 +590,9 @@ test("an uncertain network error still allows an identical retry without treatin
   await fireEvent.press(
     await screen.findByText("Conferir e repetir publicação"),
   );
-  expect(await screen.findByText("Avaliação recebida · 3 ⭐")).toBeTruthy();
+  expect(
+    await screen.findByText("Sua avaliação foi registrada · 3 ⭐"),
+  ).toBeTruthy();
   expect(attempts).toBe(2);
   expect(published).toEqual([{ rating: 3, comment: null }]);
 });

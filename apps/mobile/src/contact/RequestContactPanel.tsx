@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { AppState, Linking, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { theme } from "../theme";
 import { useFocusEffect } from "expo-router";
 import {
   contactLinks,
@@ -86,19 +88,52 @@ export function RequestContactPanel({
   }
   return (
     <View style={ui.card}>
-      <Text style={ui.section}>Contato do cliente</Text>
-      <Text style={ui.text}>
-        Converse para combinar os detalhes antes de iniciar o atendimento. O
-        Omini não cobra comissão por serviço.
-      </Text>
+      <View style={[ui.row, { alignItems: "flex-start" }]}>
+        <View
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: theme.radii.small,
+            backgroundColor: theme.colors.pale,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Ionicons
+            name="call-outline"
+            size={22}
+            color={theme.colors.ink}
+            accessible={false}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text accessibilityRole="header" style={ui.section}>
+            Contato do cliente
+          </Text>
+          <Text style={ui.small}>
+            Combine os detalhes antes de iniciar. O Omini não cobra comissão por
+            serviço.
+          </Text>
+        </View>
+      </View>
       {contact && (
-        <Text selectable style={ui.section}>
+        <Text
+          selectable
+          style={{
+            fontFamily: theme.fonts.bold,
+            fontSize: 22,
+            lineHeight: 28,
+            letterSpacing: 0.3,
+            color: theme.colors.ink,
+          }}
+        >
           {formatBrazilMobile(contact.phone)}
         </Text>
       )}
       {!contact ? (
         <PrimaryButton
           secondary
+          icon="eye-outline"
           title="Consultar contato autorizado"
           loading={busy}
           onPress={() => void consult()}
@@ -107,6 +142,8 @@ export function RequestContactPanel({
         <>
           {contact.hasWhatsapp && (
             <PrimaryButton
+              secondary
+              icon="logo-whatsapp"
               title="Conversar no WhatsApp"
               loading={busy}
               onPress={() => void consult("whatsapp")}
@@ -114,6 +151,7 @@ export function RequestContactPanel({
           )}
           <PrimaryButton
             secondary
+            icon="call-outline"
             title="Ligar para o cliente"
             loading={busy}
             onPress={() => void consult("telephone")}

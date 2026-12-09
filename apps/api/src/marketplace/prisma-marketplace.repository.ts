@@ -1,9 +1,10 @@
-import { cityAreas, cityKey } from "@omini/shared";
+import { cityAreas, cityKey, serviceIdentity } from "@omini/shared";
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type {
   CreateAreaInput,
   CreateServiceInput,
+  CreateServicesBatchInput,
   UpdateAreaInput,
   UpdateProviderInput,
   UpdateServiceInput,
@@ -99,6 +100,62 @@ function publicProfile(
 export class PrismaMarketplaceRepository extends MarketplaceRepository {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {
     super();
+  }
+  async createServicesBatch(userId: string, input: CreateServicesBatchInput) {
+    return this.prisma.orm().$transaction(
+      async (tx) => {
+        const providerId = await owner(tx, userId);
+        const categoryIds = [
+          ...new Set(input.services.map((s) => s.categoryId.toLowerCase())),
+        ];
+        const categories = await tx.serviceCategory.findMany({
+          where: { id: { in: categoryIds }, isActive: true },
+          select: { id: true },
+        });
+        if (categories.length !== categoryIds.length)
+          throw new ApiError(
+            400,
+            "CATEGORY_UNAVAILABLE",
+            "Escolha somente categorias ativas.",
+          );
+        const records = await tx.providerService.findMany({
+          where: { providerId },
+          select: serviceSelect,
+          orderBy: { id: "asc" },
+        });
+        const existing = new Map(
+          records.map((s) => [serviceIdentity(s.categoryId, s.title), s]),
+        );
+        const newCount = input.services.filter(
+          (s) => !existing.has(serviceIdentity(s.categoryId, s.title)),
+        ).length;
+        if (records.length + newCount > 50)
+          throw new ApiError(
+            409,
+            "LIMIT_REACHED",
+            "O limite é de 50 serviços por prestador. Edite um cadastro existente.",
+          );
+        const items = [];
+        let created = 0;
+        for (const service of input.services) {
+          const prior = existing.get(
+            serviceIdentity(service.categoryId, service.title),
+          );
+          if (prior) items.push(prior);
+          else {
+            items.push(
+              await tx.providerService.create({
+                data: { ...service, providerId },
+                select: serviceSelect,
+              }),
+            );
+            created++;
+          }
+        }
+        return { items, created, existing: items.length - created };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
   categories() {
     return this.prisma.orm().serviceCategory.findMany({

@@ -286,6 +286,13 @@ test("new notices do not interrupt a dirty professional form and appear after le
     }),
   );
   await fireEvent.press(await screen.findByText("Adicionar serviço"));
+  await fireEvent.press(
+    await screen.findByRole("radio", { name: "Eletricista" }),
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Escolher serviços" }),
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Outro serviço" }));
   await fireEvent.changeText(
     await screen.findByLabelText("Título do serviço"),
     "Meu rascunho protegido",

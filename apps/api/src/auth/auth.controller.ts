@@ -43,7 +43,7 @@ export class AuthController {
           type: "string",
           format: "password",
           writeOnly: true,
-          minLength: 12,
+          minLength: 8,
           maxLength: 128,
         },
         contact: {

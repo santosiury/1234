@@ -288,6 +288,11 @@ async function clientEntry() {
   await screen.findByText("De que você precisa hoje?");
 }
 async function openForm() {
+  // The home is an entry point: a category tile opens the results screen.
+  if (!screen.queryByRole("button", { name: "Ver perfil de Marina Elétrica" }))
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Eletricista" }),
+    );
   await fireEvent.press(
     await screen.findByRole("button", {
       name: "Ver perfil de Marina Elétrica",
@@ -302,6 +307,13 @@ async function fillAndReview() {
   await fireEvent.press(
     screen.getByRole("radio", { name: "Instalação de tomadas" }),
   );
+  // Services are grouped by category; a single category starts open.
+  expect(
+    screen.getByRole("button", {
+      name: "Eletricista. 1 serviço. Selecionado: Instalação de tomadas.",
+      expanded: true,
+    }),
+  ).toBeTruthy();
   await fireEvent.changeText(
     screen.getByLabelText("Descrição do atendimento"),
     "Preciso instalar duas tomadas na sala.",
@@ -315,7 +327,7 @@ async function fillAndReview() {
 async function send() {
   await fillAndReview();
   await fireEvent.press(screen.getByText("Enviar solicitação"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
 }
 async function detail() {
   await fireEvent.press(
@@ -369,6 +381,9 @@ test("client reviews and sends once, provider executes, client reopens then conf
   await detail();
   await confirm("Aceitar");
   await screen.findByText("Aceita");
+  // One clear next step for the provider, with the progress tracker in the summary.
+  expect(screen.getByText("Combine e inicie o atendimento")).toBeTruthy();
+  expect(screen.getByLabelText("Etapa 2 de 4: Aceite")).toBeTruthy();
   await confirm("Iniciar atendimento");
   await screen.findByText("Em andamento");
   await confirm("Informar conclusão");
@@ -558,7 +573,7 @@ test.each([false, true])(
       });
       expect(screen).toHavePathname("/client");
       await testRouter.push("/client/requests");
-      expect(screen.queryByText("Solicitação enviada.")).toBeNull();
+      expect(screen.queryByText("Solicitação enviada!")).toBeNull();
     } finally {
       release();
     }
@@ -594,7 +609,7 @@ test("a double tap while creation is pending submits a single request and preser
     await act(async () => {
       release();
     });
-    await screen.findByText("Solicitação enviada.");
+    await screen.findByText("Solicitação enviada!");
     expect(createCalls).toHaveLength(1);
     expect(rows).toHaveLength(1);
     expect(createCalls[0].idempotencyKey).toBe(
@@ -925,6 +940,9 @@ test("guest request intent survives login and never creates before explicit revi
   await fireEvent.press(screen.getByText("Explorar Omini"));
   await fireEvent.press(screen.getByText("Buscar profissionais reais"));
   await fireEvent.press(
+    await screen.findByRole("button", { name: "Eletricista" }),
+  );
+  await fireEvent.press(
     await screen.findByRole("button", {
       name: "Ver perfil de Marina Elétrica",
     }),
@@ -971,7 +989,7 @@ test("uncertain committed creation is recovered from secure storage without a se
   await fireEvent.press(await screen.findByText("Descartar alterações"));
   await fireEvent.press(await screen.findByText("Conferir envio pendente"));
   await fireEvent.press(await screen.findByText("Conferir e retomar envio"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
   expect(rows).toHaveLength(1);
   expect(createCalls).toHaveLength(1);
   expect(
@@ -1000,7 +1018,7 @@ test("secure storage failure blocks sending and session expiration recovers the 
   auth.failRefresh = null;
   await login();
   await fireEvent.press(await screen.findByText("Conferir e retomar envio"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
   expect(rows).toHaveLength(1);
 });
 test("status filters, refresh and request detail native back keep professional footer and dashboard hierarchy", async () => {
@@ -1033,13 +1051,27 @@ test("search context in a different municipality reaches review and POST without
     neighborhood: "Próspera",
   });
   await clientEntry();
-  await testRouter.push("/client/search");
-  await fireEvent.press(await screen.findByText("Filtrar por localidade"));
+  await fireEvent.press(
+    await screen.findByRole("button", {
+      name: "Cidade da busca: Araranguá — SC. Alterar cidade",
+    }),
+  );
   await fireEvent.changeText(
-    screen.getByLabelText("Filtrar cidade"),
+    screen.getByLabelText("Cidade da busca"),
     "Criciúma",
   );
-  await fireEvent.press(screen.getByText("Pesquisar profissionais"));
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Criciúma — SC" }),
+  );
+  // The dialog closes on selection and the home keeps the chosen city.
+  await screen.findByRole("button", {
+    name: "Cidade da busca: Criciúma — SC. Alterar cidade",
+  });
+  expect(screen.queryByLabelText("Cidade da busca")).toBeNull();
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Eletricista" }),
+  );
+  await screen.findByText("1 profissional de Eletricista em Criciúma");
   expect(screen.queryByLabelText("Filtrar bairro")).toBeNull();
   await openForm();
   expect(screen.getByText("Atendimento em Criciúma, SC")).toBeTruthy();
@@ -1097,7 +1129,7 @@ test("missing search context presents only deduplicated active served cities and
   await fireEvent.press(screen.getByText("Revisar solicitação"));
   expect(await screen.findByText("Atendimento em Sombrio, SC")).toBeTruthy();
   await fireEvent.press(screen.getByText("Enviar solicitação"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
   expect(createCalls[0]).toMatchObject({ city: "Sombrio", state: "SC" });
   expect(createCalls[0]).not.toHaveProperty("neighborhood");
 });
@@ -1158,10 +1190,62 @@ test("legacy pending payload is read without mutation or automatic submission an
   expect(createCalls).toHaveLength(0);
   expect(storage).toEqual(before);
   await fireEvent.press(screen.getByText("Conferir e retomar envio"));
-  await screen.findByText("Solicitação enviada.");
+  await screen.findByText("Solicitação enviada!");
   expect(createCalls).toEqual([input]);
   expect(rows).toHaveLength(1);
   rows[0].neighborhood = "Polícia rodoviária";
   await detail();
   expect(screen.queryByText(/Polícia rodoviária/)).toBeNull();
+});
+
+test("home shows the client's open request and opens it; finished requests disappear", async () => {
+  await clientEntry();
+  await screen.findByRole("header", { name: "Como funciona" });
+  expect(screen.queryByRole("header", { name: "Sua solicitação" })).toBeNull();
+  await openForm();
+  await send();
+  await fireEvent.press(screen.getByRole("button", { name: "Entendi" }));
+  await testRouter.push("/client");
+  expect(
+    await screen.findByRole("header", { name: "Sua solicitação" }),
+  ).toBeTruthy();
+  const card = screen.getByRole("button", { name: "Instalação de tomadas" });
+  expect(
+    screen.getByText("Solicitação enviada · Marina Elétrica"),
+  ).toBeTruthy();
+  await fireEvent.press(card);
+  await screen.findByRole("header", { name: "Detalhes da solicitação" });
+  expect(screen).toHavePathname(`/client/requests/${rows[0].id}`);
+  rows[0].status = "CANCELLED";
+  await testRouter.push("/client");
+  await screen.findByRole("header", { name: "Como funciona" });
+  await act(async () => undefined);
+  expect(screen.queryByRole("header", { name: "Sua solicitação" })).toBeNull();
+});
+test("sent feedback is dismissible without cancellation and opens only the newly created request", async () => {
+  await clientEntry();
+  await openForm();
+  await send();
+  expect(screen.queryByText("Fechar confirmação")).toBeNull();
+  expect(
+    screen.getByText(
+      "Seu pedido foi enviado ao profissional. Você poderá acompanhar as atualizações em Suas solicitações.",
+    ),
+  ).toBeTruthy();
+  const id = rows[0].id;
+  await fireEvent.press(screen.getByRole("button", { name: "Entendi" }));
+  expect(screen.queryByText("Solicitação enviada!")).toBeNull();
+  expect(rows[0].status).toBe("REQUESTED");
+  expect(actionCalls).toHaveLength(0);
+  await testRouter.push("/client");
+  await openForm();
+  await send();
+  const second = rows[1].id;
+  expect(second).not.toBe(id);
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Ver solicitação" }),
+  );
+  await screen.findByRole("header", { name: "Detalhes da solicitação" });
+  expect(screen).toHavePathname(`/client/requests/${second}`);
+  expect(actionCalls).toHaveLength(0);
 });

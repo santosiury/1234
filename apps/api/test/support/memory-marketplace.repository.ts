@@ -1,4 +1,9 @@
-import { cityAreas, cityKey } from "@omini/shared";
+import {
+  cityAreas,
+  cityKey,
+  serviceIdentity,
+  type CreateServicesBatchInput,
+} from "@omini/shared";
 import { randomUUID } from "node:crypto";
 import type {
   CatalogCategory,
@@ -16,10 +21,67 @@ import { MemoryAuthRepository } from "./memory-auth.repository";
 const normal = (v: string) =>
   v.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
 export class MemoryMarketplaceRepository extends MarketplaceRepository {
+  private batchTail: Promise<unknown> = Promise.resolve();
+  createServicesBatch(userId: string, input: CreateServicesBatchInput) {
+    const task = this.batchTail.then(async () => {
+      const profile = await this.own(userId);
+      const snapshot = [...profile.services];
+      try {
+        if (
+          input.services.some(
+            (s) =>
+              !this.categoryRows.some(
+                (c) =>
+                  c.id.toLowerCase() === s.categoryId.toLowerCase() &&
+                  c.isActive,
+              ),
+          )
+        )
+          throw new ApiError(
+            400,
+            "CATEGORY_UNAVAILABLE",
+            "Escolha somente categorias ativas.",
+          );
+        const index = new Map(
+          profile.services.map((s) => [
+            serviceIdentity(s.categoryId, s.title),
+            s,
+          ]),
+        );
+        const count = input.services.filter(
+          (s) => !index.has(serviceIdentity(s.categoryId, s.title)),
+        ).length;
+        if (profile.services.length + count > 50)
+          throw new ApiError(
+            409,
+            "LIMIT_REACHED",
+            "Limite de serviços atingido.",
+          );
+        const items = [];
+        let created = 0;
+        for (const service of input.services) {
+          const prior = index.get(
+            serviceIdentity(service.categoryId, service.title),
+          );
+          if (prior) items.push(prior);
+          else {
+            items.push(await this.createService(userId, service));
+            created++;
+          }
+        }
+        return { items, created, existing: items.length - created };
+      } catch (e) {
+        profile.services = snapshot;
+        throw e;
+      }
+    });
+    this.batchTail = task.catch(() => undefined);
+    return task;
+  }
   profiles = new Map<string, ProviderWorkspace>();
   categoryRows: CatalogCategory[] = [
     { id: randomUUID(), slug: "eletrica", name: "Eletricista", isActive: true },
-    { id: randomUUID(), slug: "pintura", name: "Pintor", isActive: true },
+    { id: randomUUID(), slug: "hidraulica", name: "Encanador", isActive: true },
   ];
   constructor(readonly auth: MemoryAuthRepository) {
     super();

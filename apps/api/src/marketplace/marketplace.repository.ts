@@ -2,6 +2,8 @@ import type {
   CatalogCategory,
   CreateAreaInput,
   CreateServiceInput,
+  CreateServicesBatchInput,
+  ServicesBatchResult,
   ProviderAreaRecord,
   ProviderPage,
   ProviderServiceRecord,
@@ -13,6 +15,10 @@ import type {
 } from "@omini/shared";
 import type { ParsedCatalogQuery } from "./validation";
 export abstract class MarketplaceRepository {
+  abstract createServicesBatch(
+    userId: string,
+    input: CreateServicesBatchInput,
+  ): Promise<ServicesBatchResult>;
   abstract categories(): Promise<CatalogCategory[]>;
   abstract list(query: ParsedCatalogQuery): Promise<ProviderPage>;
   abstract detail(id: string): Promise<PublicProvider | null>;

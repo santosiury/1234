@@ -1,13 +1,14 @@
 import {
   useState,
+  useRef,
   type ComponentProps,
+  type ComponentRef,
   type PropsWithChildren,
   type ReactNode,
 } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -25,6 +26,7 @@ import { StatusBar } from "expo-status-bar";
 import type { DemoProfessional, ServiceCategory } from "@omini/shared";
 import { theme } from "../theme";
 import { BrandLogo } from "./Brand";
+import { KeyboardScroll, useRevealInput } from "./KeyboardScroll";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 export const ui = StyleSheet.create({
@@ -94,7 +96,13 @@ export function ScreenContainer({
   children,
   dark = false,
   compact = false,
-}: PropsWithChildren<{ dark?: boolean; compact?: boolean }>) {
+  centered = false,
+}: PropsWithChildren<{
+  dark?: boolean;
+  compact?: boolean;
+  /** Vertically centers short content; taller content still scrolls. */
+  centered?: boolean;
+}>) {
   const insets = useSafeAreaInsets();
   const contentGap = compact ? theme.space.md : theme.space.lg;
   return (
@@ -106,10 +114,7 @@ export function ScreenContainer({
       }}
     >
       <StatusBar style={dark ? "light" : "dark"} />
-      <ScrollView
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
+      <KeyboardScroll
         contentContainerStyle={{
           padding: theme.space.md,
           paddingBottom: contentGap + insets.bottom,
@@ -123,11 +128,12 @@ export function ScreenContainer({
             alignSelf: "center",
             gap: contentGap,
             flexGrow: 1,
+            justifyContent: centered ? "center" : "flex-start",
           }}
         >
           {children}
         </View>
-      </ScrollView>
+      </KeyboardScroll>
     </SafeAreaView>
   );
 }
@@ -374,14 +380,24 @@ export function OminiInput({
   icon,
   hint,
   error,
+  trailingAction,
   ...props
 }: ComponentProps<typeof TextInput> & {
   label?: string;
   icon?: IconName;
   hint?: string;
   error?: boolean;
+  trailingAction?: {
+    label: string;
+    icon: IconName;
+    onPress: () => void;
+    pressed?: boolean;
+    disabled?: boolean;
+  };
 }) {
   const [focused, setFocused] = useState(false);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const reveal = useRevealInput();
   return (
     <View style={{ gap: theme.space.xs }}>
       {label && (
@@ -421,6 +437,7 @@ export function OminiInput({
         )}
         <TextInput
           {...props}
+          ref={input}
           accessibilityLabel={props.accessibilityLabel ?? label}
           placeholderTextColor={theme.colors.muted}
           selectionColor={theme.colors.focus}
@@ -431,6 +448,7 @@ export function OminiInput({
           ]}
           onFocus={(e) => {
             setFocused(true);
+            reveal(input.current);
             props.onFocus?.(e);
           }}
           onBlur={(e) => {
@@ -438,6 +456,31 @@ export function OminiInput({
             props.onBlur?.(e);
           }}
         />
+        {trailingAction && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={trailingAction.label}
+            accessibilityState={{
+              disabled: !!trailingAction.disabled,
+              selected: trailingAction.pressed,
+            }}
+            onPress={trailingAction.onPress}
+            disabled={trailingAction.disabled}
+            style={{
+              minWidth: 44,
+              minHeight: 44,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons
+              name={trailingAction.icon}
+              size={24}
+              color={theme.colors.ink}
+              accessible={false}
+            />
+          </Pressable>
+        )}
       </View>
       {hint && <Text style={ui.small}>{hint}</Text>}
     </View>

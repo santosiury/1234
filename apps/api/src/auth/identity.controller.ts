@@ -91,7 +91,7 @@ export class IdentityController {
         password: {
           type: "string",
           writeOnly: true,
-          minLength: 12,
+          minLength: 8,
           maxLength: 128,
         },
       },

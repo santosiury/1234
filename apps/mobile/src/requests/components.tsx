@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
@@ -110,6 +111,60 @@ export function RequestStatusFilter({
           </Text>
         </Pressable>
       ))}
+    </View>
+  );
+}
+/** Small round initials marker for people shown inside request cards. */
+export function Initials({ name, size = 40 }: { name: string; size?: number }) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: theme.colors.pale,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Text
+        style={{
+          fontFamily: theme.fonts.bold,
+          fontSize: size * 0.38,
+          color: theme.colors.ink,
+        }}
+      >
+        {initials}
+      </Text>
+    </View>
+  );
+}
+/** Labelled line with a leading icon, used for request facts. */
+export function InfoLine({
+  icon,
+  children,
+}: {
+  icon: ComponentProps<typeof Ionicons>["name"];
+  children: string;
+}) {
+  return (
+    <View style={[ui.row, { gap: theme.space.xs }]}>
+      <Ionicons
+        name={icon}
+        size={16}
+        color={theme.colors.subtle}
+        accessible={false}
+      />
+      <Text style={[ui.small, { flex: 1 }]}>{children}</Text>
     </View>
   );
 }

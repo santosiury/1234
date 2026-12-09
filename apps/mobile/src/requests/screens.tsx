@@ -5,8 +5,16 @@ import { useMonitorRefresh } from "./useMonitorRefresh";
 import { RequestContactPanel } from "../contact/RequestContactPanel";
 import { useRequestUpdates, updateMessage } from "./notifications/provider";
 import { useRequestsApi, RequestRoleGate } from "./access";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { StyleSheet, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { theme } from "../theme";
 import {
   Redirect,
   router,
@@ -46,8 +54,9 @@ import { isRequestId } from "./api";
 import { useRequestFeedback } from "./feedback";
 import { PendingRequestHint } from "./NewRequest";
 import {
+  InfoLine,
+  Initials,
   RequestCard,
-  RequestStatusBadge,
   RequestStatusFilter,
   requestDate,
 } from "./components";
@@ -155,8 +164,24 @@ function RequestList({ side }: { side: RequestParticipant }) {
       )}
       {side === "client" && feedback.sent && (
         <>
-          <Feedback message="Solicitação enviada." error={false} />
-          <TextButton title="Fechar confirmação" onPress={feedback.clear} />
+          <Feedback message="Solicitação enviada!" error={false} />
+          <Text style={ui.text}>
+            Seu pedido foi enviado ao profissional. Você poderá acompanhar as
+            atualizações em Suas solicitações.
+          </Text>
+          <PrimaryButton
+            title="Ver solicitação"
+            onPress={() => {
+              const id = feedback.sent?.id;
+              if (!id) return;
+              feedback.clear();
+              router.push({
+                pathname: "/client/requests/[id]",
+                params: { id },
+              });
+            }}
+          />
+          <TextButton title="Entendi" onPress={feedback.clear} />
         </>
       )}
       <TextButton
@@ -464,20 +489,30 @@ function RequestDetail({ id, side }: { id: string; side: RequestParticipant }) {
       <RemoteStatus {...result} loading={result.loading && !result.data} />
       {row && (
         <>
-          <RequestStatusBadge status={row.status} />
-          <Text style={ui.title}>{row.serviceTitleSnapshot}</Text>
-          <View style={ui.card}>
-            <Text style={ui.section}>
-              {row.viewer === "client"
-                ? row.providerNameSnapshot
-                : row.clientNameSnapshot}
+          <RequestSummary row={row} />
+          <NextStep row={row}>
+            {(FINAL_REQUEST_STATUSES.includes(row.status)
+              ? []
+              : row.allowedActions.filter((action) => action !== "cancel")
+            ).map((action, index) => (
+              <PrimaryButton
+                key={action}
+                secondary={index > 0}
+                title={actions[action].title}
+                disabled={busy || result.loading || !!result.error}
+                onPress={() => open(action)}
+              />
+            ))}
+          </NextStep>
+          {row.viewer === "provider" && (
+            <RequestContactPanel id={row.id} status={row.status} />
+          )}
+          <View style={[ui.card, { gap: theme.space.xs }]}>
+            <Text style={ui.label}>
+              {row.viewer === "client" ? "SEU PEDIDO" : "PEDIDO DO CLIENTE"}
             </Text>
-            <Text style={ui.text}>{row.description}</Text>
-            <Text style={ui.small}>
-              {row.city}/{row.state}
-            </Text>
-            <Text style={ui.small}>
-              Enviada em {requestDate(row.createdAt)}
+            <Text style={[ui.text, { color: theme.colors.ink }]}>
+              {row.description}
             </Text>
           </View>
           {row.status === "COMPLETED" && (
@@ -487,67 +522,66 @@ function RequestDetail({ id, side }: { id: string; side: RequestParticipant }) {
             !["COMPLETED", "CANCELLED", "REJECTED"].includes(row.status) && (
               <ClientReputation requestId={row.id} />
             )}
-          {row.viewer === "provider" && (
-            <RequestContactPanel id={row.id} status={row.status} />
-          )}
-          {row.status === "AWAITING_CONFIRMATION" && (
-            <View style={ui.card}>
-              <Text style={ui.section}>
-                {row.viewer === "client"
-                  ? "O serviço foi concluído?"
-                  : "Aguardando confirmação do cliente"}
-              </Text>
-              <Text style={ui.text}>
-                {row.viewer === "client"
-                  ? "Confirme somente se tudo foi finalizado. Se ainda falta algo, informe o motivo."
-                  : "A solicitação será concluída quando o cliente confirmar."}
-              </Text>
-            </View>
-          )}
-          {(FINAL_REQUEST_STATUSES.includes(row.status)
-            ? []
-            : row.allowedActions
-          ).map((action, index) => (
-            <PrimaryButton
-              key={action}
-              secondary={index > 0 || action === "cancel"}
-              title={actions[action].title}
-              disabled={busy || result.loading || !!result.error}
-              onPress={() => open(action)}
-            />
-          ))}
           <TextButton
             title="Consultar histórico"
+            icon="time-outline"
             expanded={history}
             onPress={() => setHistory((v) => !v)}
           />
           {history && (
-            <>
-              <Text accessibilityRole="header" style={ui.section}>
+            <View style={[ui.card, { gap: 0 }]}>
+              <Text
+                accessibilityRole="header"
+                style={[ui.section, { marginBottom: theme.space.sm }]}
+              >
                 Histórico
               </Text>
-              {events.map((event) => (
-                <View key={event.id} style={ui.card}>
-                  <Text style={ui.section}>
-                    {REQUEST_STATUS_LABELS[event.newStatus]}
-                  </Text>
-                  <Text style={ui.small}>
-                    {event.actor === row.viewer
-                      ? "Você"
-                      : event.actor === "client"
-                        ? "Cliente"
-                        : "Prestador"}{" "}
-                    · {requestDate(event.occurredAt)}
-                  </Text>
-                  {!!event.reason && (
-                    <Text style={ui.text}>{event.reason}</Text>
-                  )}
-                  {!!event.executionContext && (
-                    <Text style={ui.small}>
-                      Situação informada:{" "}
-                      {CANCELLATION_EXECUTION_LABELS[event.executionContext]}
+              {events.map((event, index) => (
+                <View key={event.id} style={detailStyles.timelineRow}>
+                  <View style={detailStyles.timelineRail}>
+                    <View
+                      style={[
+                        detailStyles.timelineDot,
+                        index === events.length - 1
+                          ? { backgroundColor: theme.colors.focus }
+                          : null,
+                      ]}
+                    />
+                    {index < events.length - 1 && (
+                      <View style={detailStyles.timelineLine} />
+                    )}
+                  </View>
+                  <View
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      gap: 2,
+                      paddingBottom: theme.space.md,
+                    }}
+                  >
+                    <Text style={detailStyles.timelineTitle}>
+                      {REQUEST_STATUS_LABELS[event.newStatus]}
                     </Text>
-                  )}
+                    <Text style={ui.small}>
+                      {event.actor === row.viewer
+                        ? "Você"
+                        : event.actor === "client"
+                          ? "Cliente"
+                          : "Prestador"}{" "}
+                      · {requestDate(event.occurredAt)}
+                    </Text>
+                    {!!event.reason && (
+                      <Text style={[ui.small, { color: theme.colors.ink }]}>
+                        {event.reason}
+                      </Text>
+                    )}
+                    {!!event.executionContext && (
+                      <Text style={ui.small}>
+                        Situação informada:{" "}
+                        {CANCELLATION_EXECUTION_LABELS[event.executionContext]}
+                      </Text>
+                    )}
+                  </View>
                 </View>
               ))}
               {!!historyError && <Feedback message={historyError} />}
@@ -559,14 +593,24 @@ function RequestDetail({ id, side }: { id: string; side: RequestParticipant }) {
                   onPress={() => void moreHistory()}
                 />
               )}
-            </>
+            </View>
           )}
+          {!FINAL_REQUEST_STATUSES.includes(row.status) &&
+            row.allowedActions.includes("cancel") && (
+              <PrimaryButton
+                variant="ghost"
+                icon="close-circle-outline"
+                title={actions.cancel.title}
+                disabled={busy || result.loading || !!result.error}
+                onPress={() => open("cancel")}
+              />
+            )}
         </>
       )}
-      <PrimaryButton
-        secondary
+      <TextButton
         title="Atualizar solicitação"
-        loading={result.loading}
+        icon="refresh"
+        disabled={result.loading}
         onPress={() => {
           result.reload();
           void monitor?.refresh();
@@ -637,3 +681,353 @@ function RequestDetail({ id, side }: { id: string; side: RequestParticipant }) {
     </ScreenContainer>
   );
 }
+type Step = { label: string };
+const STEPS: Step[] = [
+  { label: "Pedido" },
+  { label: "Aceite" },
+  { label: "Execução" },
+  { label: "Conclusão" },
+];
+/** Index of the current step; steps before it are done. COMPLETED marks all done. */
+function stepIndex(status: RequestStatus) {
+  switch (status) {
+    case "REQUESTED":
+      return 0;
+    case "ACCEPTED":
+      return 1;
+    case "IN_PROGRESS":
+      return 2;
+    case "AWAITING_CONFIRMATION":
+      return 3;
+    case "COMPLETED":
+      return 4;
+    default:
+      return -1;
+  }
+}
+function StatusPill({ status }: { status: RequestStatus }) {
+  const ended = status === "CANCELLED" || status === "REJECTED";
+  const done = status === "COMPLETED";
+  return (
+    <View
+      style={[
+        detailStyles.pill,
+        ended
+          ? { backgroundColor: theme.colors.dangerSurface }
+          : done
+            ? { backgroundColor: theme.colors.pale }
+            : { backgroundColor: theme.colors.background },
+      ]}
+    >
+      <View
+        style={[
+          detailStyles.pillDot,
+          {
+            backgroundColor: ended
+              ? theme.colors.danger
+              : done
+                ? theme.colors.success
+                : theme.colors.focus,
+          },
+        ]}
+      />
+      <Text
+        style={[
+          detailStyles.pillText,
+          { color: ended ? theme.colors.danger : theme.colors.ink },
+        ]}
+      >
+        {REQUEST_STATUS_LABELS[status]}
+      </Text>
+    </View>
+  );
+}
+function RequestProgress({ status }: { status: RequestStatus }) {
+  const current = stepIndex(status);
+  if (current < 0) return null;
+  const label =
+    current >= STEPS.length
+      ? "Todas as etapas concluídas"
+      : `Etapa ${current + 1} de ${STEPS.length}: ${status === "AWAITING_CONFIRMATION" ? "aguardando confirmação" : STEPS[current].label}`;
+  return (
+    <View accessible accessibilityLabel={label} style={detailStyles.progress}>
+      {STEPS.map((step, index) => {
+        const done = index < current;
+        const active = index === current;
+        return (
+          <View key={step.label} style={detailStyles.step}>
+            <View style={detailStyles.stepTrack}>
+              <View
+                style={[
+                  detailStyles.stepBar,
+                  index === 0 ? { backgroundColor: "transparent" } : null,
+                  index > 0 && index <= current
+                    ? { backgroundColor: theme.colors.ink }
+                    : null,
+                ]}
+              />
+              <View
+                style={[
+                  detailStyles.stepDot,
+                  done
+                    ? {
+                        backgroundColor: theme.colors.ink,
+                        borderColor: theme.colors.ink,
+                      }
+                    : active
+                      ? { borderColor: theme.colors.ink, borderWidth: 2 }
+                      : null,
+                ]}
+              >
+                {done ? (
+                  <Ionicons
+                    name="checkmark"
+                    size={13}
+                    color={theme.colors.accent}
+                  />
+                ) : active ? (
+                  <View style={detailStyles.stepCore} />
+                ) : null}
+              </View>
+              <View
+                style={[
+                  detailStyles.stepBar,
+                  index === STEPS.length - 1
+                    ? { backgroundColor: "transparent" }
+                    : null,
+                  index < current
+                    ? { backgroundColor: theme.colors.ink }
+                    : null,
+                ]}
+              />
+            </View>
+            <Text
+              numberOfLines={2}
+              style={[
+                detailStyles.stepLabel,
+                done || active
+                  ? {
+                      color: theme.colors.ink,
+                      fontFamily: theme.fonts.semibold,
+                    }
+                  : null,
+              ]}
+            >
+              {active && status === "AWAITING_CONFIRMATION"
+                ? "Confirmação"
+                : step.label}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+function RequestSummary({ row }: { row: ServiceRequestDetail }) {
+  const other =
+    row.viewer === "client" ? row.providerNameSnapshot : row.clientNameSnapshot;
+  return (
+    <View style={[ui.card, theme.shadow, { gap: theme.space.md }]}>
+      <View style={[ui.row, { justifyContent: "space-between" }]}>
+        <StatusPill status={row.status} />
+        <Text style={[ui.small, { fontSize: theme.type.caption }]}>
+          Enviada em {requestDate(row.createdAt)}
+        </Text>
+      </View>
+      <Text accessibilityRole="header" style={detailStyles.title}>
+        {row.serviceTitleSnapshot}
+      </Text>
+      <View style={[ui.row, { gap: theme.space.sm }]}>
+        <Initials name={other} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={ui.label}>
+            {row.viewer === "client" ? "PROFISSIONAL" : "CLIENTE"}
+          </Text>
+          <Text style={detailStyles.person}>{other}</Text>
+        </View>
+      </View>
+      <InfoLine icon="location-outline">{`${row.city} — ${row.state}`}</InfoLine>
+      <RequestProgress status={row.status} />
+    </View>
+  );
+}
+function nextStepCopy(row: ServiceRequestDetail): {
+  title: string;
+  text: string;
+} {
+  const client = row.viewer === "client";
+  switch (row.status) {
+    case "REQUESTED":
+      return client
+        ? {
+            title: "Aguardando o profissional",
+            text: "O profissional vai aceitar ou recusar sua solicitação. Você será avisado aqui.",
+          }
+        : {
+            title: "Nova solicitação",
+            text: "Leia o pedido abaixo. Ao aceitar, o contato autorizado do cliente é liberado para vocês combinarem o atendimento.",
+          };
+    case "ACCEPTED":
+      return client
+        ? {
+            title: "Solicitação aceita",
+            text: "O profissional pode entrar em contato para combinar data e detalhes.",
+          }
+        : {
+            title: "Combine e inicie o atendimento",
+            text: "Fale com o cliente pelo contato abaixo. Quando começar o serviço, toque em Iniciar atendimento.",
+          };
+    case "IN_PROGRESS":
+      return client
+        ? {
+            title: "Atendimento em andamento",
+            text: "Quando o profissional terminar, você confirma a conclusão aqui.",
+          }
+        : {
+            title: "Atendimento em andamento",
+            text: "Quando terminar, informe a conclusão para o cliente confirmar.",
+          };
+    case "AWAITING_CONFIRMATION":
+      return client
+        ? {
+            title: "O serviço foi concluído?",
+            text: "Confirme somente se tudo foi finalizado. Se ainda falta algo, informe o motivo.",
+          }
+        : {
+            title: "Aguardando confirmação do cliente",
+            text: "A solicitação será concluída quando o cliente confirmar.",
+          };
+    case "COMPLETED":
+      return {
+        title: "Atendimento concluído",
+        text: "Obrigado por usar o Omini. Você pode avaliar o atendimento abaixo.",
+      };
+    case "REJECTED":
+      return {
+        title: "Solicitação recusada",
+        text: client
+          ? "O profissional não pôde atender. Você pode buscar outro profissional no catálogo."
+          : "Você recusou esta solicitação.",
+      };
+    default:
+      return {
+        title: "Solicitação cancelada",
+        text: "Esta solicitação foi encerrada. Consulte o histórico para ver o motivo.",
+      };
+  }
+}
+function NextStep({
+  row,
+  children,
+}: {
+  row: ServiceRequestDetail;
+  children: ReactNode;
+}) {
+  const copy = nextStepCopy(row);
+  const final = FINAL_REQUEST_STATUSES.includes(row.status);
+  return (
+    <View
+      style={[
+        ui.card,
+        { gap: theme.space.sm },
+        final ? null : detailStyles.nextActive,
+      ]}
+    >
+      <Text style={ui.label}>{final ? "SITUAÇÃO" : "PRÓXIMO PASSO"}</Text>
+      <Text style={ui.section}>{copy.title}</Text>
+      <Text style={ui.text}>{copy.text}</Text>
+      {children}
+    </View>
+  );
+}
+const detailStyles = StyleSheet.create({
+  title: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.6,
+    color: theme.colors.ink,
+  },
+  person: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: theme.type.body,
+    lineHeight: 22,
+    color: theme.colors.ink,
+  },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: theme.space.sm,
+    paddingVertical: 6,
+    borderRadius: theme.radii.pill,
+    flexShrink: 1,
+  },
+  pillDot: { width: 8, height: 8, borderRadius: 4 },
+  pillText: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: theme.type.caption,
+    lineHeight: 16,
+  },
+  progress: {
+    flexDirection: "row",
+    paddingTop: theme.space.sm,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+  },
+  step: { flex: 1, alignItems: "center", gap: 6 },
+  stepTrack: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "stretch",
+  },
+  stepBar: { flex: 1, height: 2, backgroundColor: theme.colors.border },
+  stepDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: theme.colors.inputBorder,
+    backgroundColor: theme.colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepCore: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: theme.colors.ink,
+  },
+  stepLabel: {
+    fontFamily: theme.fonts.regular,
+    fontSize: theme.type.caption,
+    lineHeight: 16,
+    textAlign: "center",
+    color: theme.colors.subtle,
+  },
+  nextActive: {
+    borderColor: theme.colors.focus,
+    backgroundColor: theme.colors.pale,
+  },
+  timelineRow: { flexDirection: "row", gap: theme.space.sm },
+  timelineRail: { width: 12, alignItems: "center" },
+  timelineDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginTop: 6,
+    backgroundColor: theme.colors.ink,
+  },
+  timelineLine: {
+    flex: 1,
+    width: 2,
+    marginTop: 4,
+    backgroundColor: theme.colors.border,
+  },
+  timelineTitle: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: theme.type.body,
+    lineHeight: 22,
+    color: theme.colors.ink,
+  },
+});

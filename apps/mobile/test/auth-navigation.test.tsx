@@ -45,6 +45,11 @@ async function fillLogin() {
     screen.getByLabelText("Senha"),
     "uma senha de teste segura",
   );
+  if (screen.queryByLabelText("Confirmar senha"))
+    await fireEvent.changeText(
+      screen.getByLabelText("Confirmar senha"),
+      "uma senha de teste segura",
+    );
   await fireEvent.press(screen.getByText("Entrar"));
 }
 test("registration form validates, submits both profiles and logs into the same account", async () => {
@@ -62,6 +67,11 @@ test("registration form validates, submits both profiles and logs into the same 
     screen.getByLabelText("Senha"),
     "uma senha de teste segura",
   );
+  if (screen.queryByLabelText("Confirmar senha"))
+    await fireEvent.changeText(
+      screen.getByLabelText("Confirmar senha"),
+      "uma senha de teste segura",
+    );
   await fireEvent.press(screen.getByRole("radio", { name: "Ambos" }));
   await fireEvent.changeText(
     screen.getByLabelText("Celular com DDD"),

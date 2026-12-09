@@ -13,6 +13,7 @@ import Received from "../../app/provider/requests/index";
 import Services from "../../app/provider/services/index";
 import ProviderProfile from "../../app/provider/profile/index";
 import Detail from "../../app/professional/[id]";
+import Results from "../../app/catalog/results";
 import NotFound from "../../app/+not-found";
 import Login from "../../app/login";
 import Register from "../../app/register";
@@ -71,6 +72,7 @@ export const routes = {
   "provider/areas/index": CanonicalAreas,
   "provider/areas/edit": CanonicalAreaForm,
   "professional/[id]": Detail,
+  "catalog/results": Results,
   "+not-found": NotFound,
   login: Login,
   register: Register,

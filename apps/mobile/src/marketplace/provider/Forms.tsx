@@ -22,13 +22,23 @@ import { useOwnProvider, useProviderApi, useRemote } from "../hooks";
 import { RemoteStatus } from "../components";
 import { ProviderHeader, useFormExit } from "./FlowUI";
 import { useProviderNotice } from "./feedback";
+import { ServiceSelection } from "./ServiceSelection";
+import { CityMultiPicker, CityPicker } from "../../location/CityPicker";
+import { AuthFailure } from "../../auth/api";
+import {
+  findMunicipality,
+  type Municipality,
+} from "../../location/municipalities";
 const catalog = new CatalogApi();
 const errorMessage = (error: unknown) =>
   error instanceof Error
     ? error.message
     : "Não foi possível salvar. Tente novamente.";
 export function ServiceFormScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, categoryId } = useLocalSearchParams<{
+    id?: string;
+    categoryId?: string;
+  }>();
   const api = useProviderApi();
   const result = useRemote(
     useCallback(
@@ -51,6 +61,13 @@ export function ServiceFormScreen() {
           description="Volte à lista para escolher um serviço."
         />
       </ScreenContainer>
+    ) : !record ? (
+      <ServiceSelection
+        api={api}
+        categories={result.data.categories}
+        profile={result.data.profile}
+        initialCategoryId={categoryId}
+      />
     ) : (
       <ServiceForm
         key={id ?? "new"}
@@ -278,29 +295,151 @@ function ProfileForm({
   );
 }
 export function AreaFormScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, after } = useLocalSearchParams<{ id?: string; after?: string }>();
   const result = useOwnProvider();
   const record = result.data?.areas.find((area) => area.id === id);
   return result.data ? (
     id && !record ? (
       <ScreenContainer>
-        <ProviderHeader title="Área não encontrada" topic="areas" back />
+        <ProviderHeader title="Cidade não encontrada" topic="areas" back />
         <EmptyState
-          title="Este local não está disponível"
-          description="Volte à lista para escolher uma área."
+          title="Esta cidade não está disponível"
+          description="Volte à lista para escolher uma cidade."
         />
       </ScreenContainer>
+    ) : record ? (
+      <AreaForm key={id} api={result.api} record={record} />
     ) : (
-      <AreaForm key={id ?? "new"} api={result.api} record={record} />
+      <NewAreasForm
+        api={result.api}
+        taken={result.data.areas}
+        afterServices={after === "services"}
+      />
     )
   ) : (
     <ScreenContainer>
       <ProviderHeader
-        title={id ? "Editar área" : "Adicionar área"}
+        title={id ? "Editar cidade" : "Adicionar cidades"}
         topic="area-form"
         back
       />
       <RemoteStatus {...result} />
+    </ScreenContainer>
+  );
+}
+/** Creates every marked city in one step; a repeated city counts as saved. */
+function NewAreasForm({
+  api,
+  taken,
+  afterServices,
+}: {
+  api: ProviderApi;
+  taken: ProviderAreaRecord[];
+  afterServices: boolean;
+}) {
+  const [selected, setSelected] = useState<Municipality[]>([]);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [savedCount, setSavedCount] = useState(0);
+  const inFlight = useRef(false);
+  const notice = useProviderNotice("areas", false);
+  const exit = useFormExit(
+    selected.length > 0 || query !== "",
+    busy,
+    "/provider/areas",
+  );
+  async function save() {
+    if (inFlight.current) return;
+    if (!selected.length) {
+      setError(
+        "Selecione um município nas sugestões. A UF será preenchida automaticamente.",
+      );
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    let saved = savedCount;
+    let pending = selected;
+    try {
+      for (const city of selected) {
+        try {
+          await api.createArea({
+            city: city.city,
+            state: city.state,
+            ...(/^\d{7}$/.test(city.id) ? { municipalityCode: city.id } : {}),
+          });
+        } catch (e) {
+          // A repeated attempt after a lost response finds the city already saved.
+          if (!(e instanceof AuthFailure && e.code === "DUPLICATE_RECORD"))
+            throw e;
+        }
+        saved++;
+        pending = pending.filter((c) => c.id !== city.id);
+      }
+      notice.success(
+        "areas",
+        saved === 1
+          ? "Cidade de atendimento salva."
+          : `${saved} cidades de atendimento salvas.`,
+      );
+      exit.finish();
+    } catch (e) {
+      setSavedCount(saved);
+      setSelected(pending);
+      setError(
+        (saved
+          ? `${saved} ${saved === 1 ? "cidade salva" : "cidades salvas"}. As demais continuam marcadas. `
+          : "") + errorMessage(e),
+      );
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <ScreenContainer>
+      <ProviderHeader
+        title="Onde você atende?"
+        topic="area-form"
+        back
+        onBack={exit.leave}
+      />
+      {afterServices && (
+        <>
+          <Feedback error={false} message="Serviços salvos." />
+          <Text style={ui.text}>
+            Falta pouco: marque as cidades onde você atende para aparecer na
+            busca.
+          </Text>
+        </>
+      )}
+      <CityMultiPicker
+        selected={selected}
+        onChange={(value) => {
+          setSelected(value);
+          setError("");
+        }}
+        onQueryChange={setQuery}
+        taken={taken}
+        disabled={busy}
+      />
+      <Text style={ui.small}>
+        Cada cidade marcada será atendida integralmente.
+      </Text>
+      {!!error && <Feedback message={error} />}
+      <PrimaryButton
+        title={
+          selected.length > 1
+            ? `Salvar ${selected.length} cidades`
+            : "Salvar cidade"
+        }
+        loading={busy}
+        onPress={() => void save()}
+      />
+      <TextButton title="Cancelar" onPress={exit.leave} />
+      {exit.dialog}
     </ScreenContainer>
   );
 }
@@ -309,32 +448,41 @@ function AreaForm({
   record,
 }: {
   api: ProviderApi;
-  record?: ProviderAreaRecord;
+  record: ProviderAreaRecord;
 }) {
-  const initial = {
-    city: record?.city ?? "",
-    state: record?.state ?? "",
-  };
+  const initial = { city: record.city, state: record.state };
   const [city, setCity] = useState(initial.city);
   const [state, setState] = useState(initial.state);
+  const [cityQuery, setCityQuery] = useState(initial.city);
+  const [municipality, setMunicipality] = useState<Municipality | null>(
+    () =>
+      findMunicipality(record.city, record.state) ?? {
+        id: `legacy:${record.id}`,
+        city: record.city,
+        state: record.state,
+      },
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
   const notice = useProviderNotice("areas", false);
   const exit = useFormExit(
-    city !== initial.city || state !== initial.state,
+    city !== initial.city ||
+      state !== initial.state ||
+      cityQuery !== initial.city,
     busy,
     "/provider/areas",
   );
   async function save() {
     if (inFlight.current) return;
     if (
+      !municipality ||
       city.trim().length < 2 ||
       city.trim().length > 100 ||
       state.trim().length !== 2
     ) {
       setError(
-        "Informe a cidade e a sigla do estado. A cobertura inclui todo o município.",
+        "Selecione um município nas sugestões. A UF será preenchida automaticamente.",
       );
       return;
     }
@@ -345,10 +493,12 @@ function AreaForm({
       const input = {
         city: city.trim(),
         state: state.trim().toUpperCase(),
+        ...(/^\d{7}$/.test(municipality!.id)
+          ? { municipalityCode: municipality!.id }
+          : {}),
       };
-      if (record) await api.updateArea(record.id, input);
-      else await api.createArea(input);
-      notice.success("areas", "Área de atendimento salva.");
+      await api.updateArea(record.id, input);
+      notice.success("areas", "Cidade de atendimento salva.");
       exit.finish();
     } catch (error) {
       setError(errorMessage(error));
@@ -360,33 +510,25 @@ function AreaForm({
   return (
     <ScreenContainer>
       <ProviderHeader
-        title={record ? "Editar área" : "Adicionar área"}
+        title="Editar cidade"
         topic="area-form"
         back
         onBack={exit.leave}
       />
-      <OminiInput
-        label="Cidade"
-        accessibilityLabel="Cidade atendida"
-        value={city}
-        onChangeText={setCity}
-        maxLength={100}
-        editable={!busy}
-      />
-      <OminiInput
-        label="Estado (UF)"
-        accessibilityLabel="Estado atendido"
-        hint="Use a sigla do estado. Ex.: SC."
-        value={state}
-        onChangeText={(value) => setState(value.toUpperCase())}
-        maxLength={2}
-        autoCapitalize="characters"
-        editable={!busy}
+      <CityPicker
+        value={municipality}
+        disabled={busy}
+        onQueryChange={setCityQuery}
+        onChange={(value) => {
+          setMunicipality(value);
+          setCity(value?.city ?? "");
+          setState(value?.state ?? "");
+        }}
       />
       <Text style={ui.small}>Esta cidade será atendida integralmente.</Text>
       {!!error && <Feedback message={error} />}
       <PrimaryButton
-        title="Salvar área"
+        title="Salvar cidade"
         loading={busy}
         onPress={() => void save()}
       />
