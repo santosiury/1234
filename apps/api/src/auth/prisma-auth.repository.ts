@@ -1,4 +1,4 @@
-import { contactReady } from "@omini/shared";
+import { contactReady, municipalityById } from "@omini/shared";
 import { ApiError } from "../api-error";
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
@@ -21,6 +21,14 @@ export function publicUser(user: DbUser): AuthUser {
     hasProviderServices:
       user.providerProfile?.isActive === true &&
       user.providerProfile.services.length > 0,
+    ...(user.clientProfile?.isActive
+      ? {
+          homeCity: {
+            city: user.clientProfile.city,
+            state: user.clientProfile.state,
+          },
+        }
+      : {}),
     profiles: {
       client: user.clientProfile?.isActive === true,
       provider: user.providerProfile?.isActive === true,
@@ -36,6 +44,9 @@ export class PrismaAuthRepository extends AuthRepository {
     return this.prisma.orm();
   }
   async register(input: RegisterInput, passwordHash: string) {
+    const home = input.homeCity
+      ? municipalityById(input.homeCity.municipalityCode)
+      : null;
     try {
       await this.db.$transaction(async (tx) => {
         // Preserve existing accounts, including historical users without credentials.
@@ -61,7 +72,11 @@ export class PrismaAuthRepository extends AuthRepository {
               create: { emailNormalized: input.email, passwordHash },
             },
             ...(input.profiles.includes("client")
-              ? { clientProfile: { create: {} } }
+              ? {
+                  clientProfile: {
+                    create: home ? { city: home.city, state: home.state } : {},
+                  },
+                }
               : {}),
             ...(input.profiles.includes("provider")
               ? {
@@ -205,6 +220,19 @@ export class PrismaAuthRepository extends AuthRepository {
         where: { id: token.sessionId, revokedAt: null },
         data: { revokedAt: now },
       });
+  }
+  async setHomeCity(userId: string, city: { city: string; state: string }) {
+    const updated = await this.db.clientProfile.updateMany({
+      where: { userId, isActive: true, user: { isActive: true } },
+      data: { city: city.city, state: city.state },
+    });
+    if (!updated.count) return null;
+    return publicUser(
+      await this.db.user.findUniqueOrThrow({
+        where: { id: userId },
+        include: profiles,
+      }),
+    );
   }
   async addProfile(userId: string, role: ExperienceMode) {
     return this.db.$transaction(async (tx) => {

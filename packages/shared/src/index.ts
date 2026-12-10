@@ -35,6 +35,8 @@ export interface AuthUser {
   /** Authenticated projection; includes temporarily inactive registered services. */
   hasProviderServices?: boolean;
   identityAvailable?: boolean;
+  /** City where the client lives; default city for searches and requests. */
+  homeCity?: { city: string; state: string };
 }
 export interface AuthTokens {
   user: AuthUser;
@@ -50,6 +52,11 @@ export interface RegisterInput {
   profiles: ExperienceMode[];
   contact?: import("./contact").ContactInput;
   registrationVersion?: 2;
+  /** IBGE code of the city where the client lives (client profile only). */
+  homeCity?: HomeCityInput;
+}
+export interface HomeCityInput {
+  municipalityCode: string;
 }
 
 // Real catalog contracts. DemoProfessional remains exclusive to the explicit demo.

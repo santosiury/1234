@@ -46,7 +46,11 @@ function isUser(value: unknown): value is AuthUser {
     (user.hasProviderServices === undefined ||
       typeof user.hasProviderServices === "boolean") &&
     (user.identityAvailable === undefined ||
-      typeof user.identityAvailable === "boolean")
+      typeof user.identityAvailable === "boolean") &&
+    (user.homeCity === undefined ||
+      (!!user.homeCity &&
+        typeof user.homeCity.city === "string" &&
+        typeof user.homeCity.state === "string"))
   );
 }
 function tokens(value: unknown): AuthTokens {
@@ -83,6 +87,7 @@ export interface AuthTransport {
   logout(token: string): Promise<void>;
   me(access: string): Promise<AuthUser>;
   addProfile(access: string, role: ExperienceMode): Promise<AuthUser>;
+  setHomeCity(access: string, municipalityCode: string): Promise<AuthUser>;
 }
 export class AuthApi implements AuthTransport {
   constructor(
@@ -187,6 +192,20 @@ export class AuthApi implements AuthTransport {
   }
   async addProfile(access: string, role: ExperienceMode) {
     const result = await this.request("profiles", { role }, access);
+    if (!isUser(result))
+      throw new AuthFailure(
+        502,
+        "INVALID_RESPONSE",
+        "Resposta inesperada da API.",
+      );
+    return result;
+  }
+  async setHomeCity(access: string, municipalityCode: string) {
+    const result = await this.request(
+      "home-city",
+      { municipalityCode },
+      access,
+    );
     if (!isUser(result))
       throw new AuthFailure(
         502,

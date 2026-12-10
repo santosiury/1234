@@ -6,6 +6,7 @@ import type {
   ExperienceMode,
   RegisterInput,
 } from "@omini/shared";
+import { municipalityById } from "@omini/shared";
 import {
   AuthRepository,
   CredentialRecord,
@@ -30,6 +31,18 @@ export class MemoryAuthRepository extends AuthRepository {
       id: randomUUID(),
       email: input.email,
       displayName: input.displayName,
+      ...(input.profiles.includes("client")
+        ? {
+            homeCity: input.homeCity
+              ? (() => {
+                  const town = municipalityById(
+                    input.homeCity.municipalityCode,
+                  )!;
+                  return { city: town.city, state: town.state };
+                })()
+              : { city: "Araranguá", state: "SC" },
+          }
+        : {}),
       profiles: {
         client: input.profiles.includes("client"),
         provider: input.profiles.includes("provider"),
@@ -124,6 +137,16 @@ export class MemoryAuthRepository extends AuthRepository {
     if (role === "client" && !record.user.contactReady)
       throw new ApiError(400, "CONTACT_REQUIRED", "Atualize o contato.");
     record.user.profiles[role] = true;
+    if (role === "client" && !record.user.homeCity)
+      record.user.homeCity = { city: "Araranguá", state: "SC" };
+    return record.user;
+  }
+  async setHomeCity(userId: string, city: { city: string; state: string }) {
+    const record = [...this.users.values()].find(
+      (value) => value.user.id === userId && value.active,
+    );
+    if (!record?.user.profiles.client) return null;
+    record.user.homeCity = city;
     return record.user;
   }
 }

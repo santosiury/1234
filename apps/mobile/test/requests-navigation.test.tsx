@@ -1026,7 +1026,18 @@ test("status filters, refresh and request detail native back keep professional f
   await openForm();
   await send();
   await switchAccount(true);
-  await fireEvent.press(screen.getByText("Filtrar por status"));
+  // The card tells the professional that the next move is theirs.
+  expect(
+    await screen.findByRole("button", {
+      name: /^Ver solicitação de Instalação de tomadas. Solicitação enviada..*. Responda ao cliente$/,
+    }),
+  ).toBeTruthy();
+  expect(screen.getByText("Responda ao cliente")).toBeTruthy();
+  expect(screen.getByText("1 solicitação")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Próxima página" })).toBeNull();
+  expect(
+    screen.getByRole("radio", { name: "Todos os status", checked: true }),
+  ).toBeTruthy();
   await fireEvent.press(screen.getByRole("radio", { name: "Concluída" }));
   expect(
     await screen.findByText("Nenhuma solicitação encontrada"),

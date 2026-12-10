@@ -5,6 +5,8 @@ import {
   passwordProblem,
 } from "@omini/shared";
 import { PasswordInput } from "../components/PasswordInput";
+import { CityPicker } from "../location/CityPicker";
+import type { Municipality } from "../location/municipalities";
 import { useState, useRef, useEffect } from "react";
 import { Switch, Text, View, Pressable } from "react-native";
 import { useMode } from "../mode";
@@ -44,6 +46,7 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
   }, []);
   const intent = requestIntent(useLocalSearchParams());
   const [contact, setContact] = useState(emptyContact);
+  const [homeCity, setHomeCity] = useState<Municipality | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -80,6 +83,10 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
       );
       return;
     }
+    if (register && client && !homeCity) {
+      setMessage("Selecione na lista a cidade onde você mora.");
+      return;
+    }
     if (
       register &&
       (!normalizeBrazilMobile(contact.phone) ||
@@ -99,6 +106,9 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
       if (register) {
         await new AuthApi().register({
           registrationVersion: 2,
+          ...(client && homeCity
+            ? { homeCity: { municipalityCode: homeCity.id } }
+            : {}),
           contact: {
             ...contact,
             shareContact: client && contact.shareContact,
@@ -293,6 +303,21 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
               <Text style={ui.text}>
                 Você pode escolher os dois perfis na mesma conta.
               </Text>
+            </View>
+          )}
+          {register && client && (
+            <View style={[ui.card, { gap: theme.space.sm }]}>
+              <Text style={ui.section}>Onde você mora?</Text>
+              <Text style={ui.text}>
+                Vamos mostrar primeiro os profissionais da sua cidade. Em cada
+                busca você pode escolher outra.
+              </Text>
+              <CityPicker
+                label="Cidade onde você mora"
+                value={homeCity}
+                onChange={setHomeCity}
+                disabled={busy}
+              />
             </View>
           )}
           {register && (

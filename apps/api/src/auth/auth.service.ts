@@ -8,6 +8,7 @@ import type {
   ExperienceMode,
   RegisterInput,
 } from "@omini/shared";
+import { municipalityById } from "@omini/shared";
 import { ApiError } from "../api-error";
 import { AuthRepository, SessionRecord } from "./auth.repository";
 import { PasswordService } from "./password.service";
@@ -129,6 +130,28 @@ export class AuthService {
     );
     if (!user)
       throw new ApiError(403, "PROFILE_UNAVAILABLE", "Perfil indisponível.");
+    return this.expose(user);
+  }
+  async setHomeCity(userId: string, municipalityCode: string) {
+    const town = municipalityById(municipalityCode);
+    if (!town)
+      throw new ApiError(
+        400,
+        "VALIDATION_ERROR",
+        "Selecione sua cidade na lista.",
+      );
+    const user = await this.database(() =>
+      this.repository.setHomeCity(userId, {
+        city: town.city,
+        state: town.state,
+      }),
+    );
+    if (!user)
+      throw new ApiError(
+        403,
+        "PROFILE_UNAVAILABLE",
+        "Ative o perfil de cliente para definir sua cidade.",
+      );
     return this.expose(user);
   }
   private expose(user: AuthUser): AuthUser {

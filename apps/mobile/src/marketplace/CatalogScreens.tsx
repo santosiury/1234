@@ -14,7 +14,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type ComponentRef,
 } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -36,13 +35,12 @@ import {
 } from "../components/ui";
 import { useSession } from "../auth/session";
 import { useRequestsApi } from "../requests/access";
-import { FlowDialog } from "./provider/FlowUI";
 import { useMode } from "../mode";
 import { CatalogApi } from "./api";
 import { useRemote } from "./hooks";
 import { groupByCategory } from "./service-groups";
 import { theme } from "../theme";
-import { CityPicker } from "../location/CityPicker";
+import { SearchCityBar, useHomeCity } from "../location/HomeCity";
 import {
   searchSuggestions,
   SearchSuggestionList,
@@ -69,74 +67,6 @@ function openResults(params: ResultsParams) {
     Object.entries(params).filter(([, v]) => !!v),
   ) as ResultsParams;
   router.push({ pathname: "/catalog/results", params: clean });
-}
-/** City chip for the header; opens a full-screen dialog that always closes. */
-function CityButton({
-  location,
-  onChange,
-}: {
-  location: CityLocation;
-  onChange: (location: CityLocation) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<ComponentRef<typeof View>>(null);
-  // Leaving the screen (tab, back, deep link) never keeps the dialog open.
-  useFocusEffect(useCallback(() => () => setOpen(false), []));
-  return (
-    <>
-      <Pressable
-        ref={trigger}
-        accessibilityRole="button"
-        accessibilityLabel={`Cidade da busca: ${location.city} — ${location.state}. Alterar cidade`}
-        onPress={() => setOpen(true)}
-        style={({ pressed }) => [
-          ui.row,
-          {
-            flexShrink: 1,
-            gap: theme.space.xxs,
-            minHeight: 44,
-            paddingHorizontal: theme.space.sm,
-            borderRadius: theme.radii.pill,
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            backgroundColor: pressed ? theme.colors.pale : theme.colors.surface,
-          },
-        ]}
-      >
-        <Ionicons name="location-outline" size={16} color={theme.colors.ink} />
-        <Text
-          numberOfLines={1}
-          style={[ui.small, { color: theme.colors.ink, flexShrink: 1 }]}
-        >
-          {location.city} — {location.state}
-        </Text>
-        <Ionicons name="chevron-down" size={14} color={theme.colors.ink} />
-      </Pressable>
-      <FlowDialog
-        visible={open}
-        title="Onde você precisa do serviço?"
-        onClose={() => setOpen(false)}
-        returnFocus={trigger}
-      >
-        {open && (
-          <CityPicker
-            label="Cidade da busca"
-            value={null}
-            onChange={(city) => {
-              if (!city) return;
-              onChange(cityLocation(city) ?? DEFAULT_LOCATION);
-              setOpen(false);
-            }}
-          />
-        )}
-        <PrimaryButton
-          secondary
-          title="Cancelar"
-          onPress={() => setOpen(false)}
-        />
-      </FlowDialog>
-    </>
-  );
 }
 function CategoryTile({
   category,
@@ -254,7 +184,20 @@ export function CatalogHome() {
   const categories = useRemote(useCallback(() => api.categories(), []));
   const [text, setText] = useState("");
   const [suggesting, setSuggesting] = useState(false);
-  const [location, setLocation] = useState<CityLocation>(DEFAULT_LOCATION);
+  const { state } = useSession();
+  const home = useHomeCity();
+  // A city picked here belongs to this account; another login starts at home.
+  const owner = state.user?.id ?? "guest";
+  const [picked, setPicked] = useState<{
+    owner: string;
+    location: CityLocation;
+  } | null>(null);
+  const location =
+    (picked?.owner === owner ? picked.location : null) ??
+    home ??
+    DEFAULT_LOCATION;
+  const setLocation = (next: CityLocation) =>
+    setPicked({ owner, location: next });
   const search = () => {
     const q = text.trim();
     setSuggesting(false);
@@ -271,10 +214,8 @@ export function CatalogHome() {
   };
   return (
     <ScreenContainer>
-      <Header
-        title="De que você precisa hoje?"
-        action={<CityButton location={location} onChange={setLocation} />}
-      />
+      <Header title="De que você precisa hoje?" />
+      <SearchCityBar location={location} home={home} onChange={setLocation} />
       <OminiInput
         icon="search-outline"
         accessibilityLabel="Buscar por nome ou serviço"
@@ -347,8 +288,11 @@ export function CatalogResults() {
   const [suggesting, setSuggesting] = useState(false);
   const [q, setQ] = useState((params.q ?? "").trim());
   const [categoryId, setCategoryId] = useState(params.category ?? "");
+  const home = useHomeCity();
   const [location, setLocation] = useState<CityLocation>(
-    cityLocation({ city: params.city, state: params.state }) ??
+    () =>
+      cityLocation({ city: params.city, state: params.state }) ??
+      home ??
       DEFAULT_LOCATION,
   );
   const [more, setMore] = useState({ key: "", page: 1 });
@@ -440,8 +384,8 @@ export function CatalogResults() {
         onBack={() =>
           router.canGoBack() ? router.back() : router.replace("/client")
         }
-        action={<CityButton location={location} onChange={setLocation} />}
       />
+      <SearchCityBar location={location} home={home} onChange={setLocation} />
       <OminiInput
         icon="search-outline"
         accessibilityLabel="Buscar por nome ou serviço"

@@ -82,6 +82,28 @@ test("registration form validates, submits both profiles and logs into the same 
     "valueChange",
     true,
   );
+  // A client account needs the city where the person lives.
+  await fireEvent.press(screen.getByText("Criar conta"));
+  expect(
+    await screen.findByText("Selecione na lista a cidade onde você mora."),
+  ).toBeTruthy();
+  expect(api.registrations).toHaveLength(0);
+  await fireEvent.changeText(
+    screen.getByLabelText("Cidade onde você mora"),
+    "criciuma",
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Criciúma — SC" }),
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Celular com DDD"),
+    "48998765432",
+  );
+  await fireEvent(
+    screen.getByLabelText("Autorizar compartilhamento após o aceite"),
+    "valueChange",
+    true,
+  );
   await fireEvent.press(screen.getByText("Criar conta"));
   expect(
     await screen.findByText(
@@ -89,6 +111,9 @@ test("registration form validates, submits both profiles and logs into the same 
     ),
   ).toBeTruthy();
   expect(api.registrations[0].profiles).toEqual(["client", "provider"]);
+  expect(api.registrations[0].homeCity).toEqual({
+    municipalityCode: "4204608",
+  });
   await fireEvent.press(screen.getByText("Já tenho conta · entrar"));
   await fillLogin();
   await screen.findByText("De que você precisa hoje?");

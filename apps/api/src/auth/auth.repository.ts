@@ -33,5 +33,10 @@ export abstract class AuthRepository {
     userId: string,
     role: ExperienceMode,
   ): Promise<AuthUser | null>;
+  /** Updates the active client profile city; null when there is none. */
+  abstract setHomeCity(
+    userId: string,
+    city: { city: string; state: string },
+  ): Promise<AuthUser | null>;
 }
 export const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;

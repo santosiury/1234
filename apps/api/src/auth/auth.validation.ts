@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { normalizeBrazilMobile, normalizeAccountEmail } from "@omini/shared";
+import {
+  municipalityById,
+  normalizeBrazilMobile,
+  normalizeAccountEmail,
+} from "@omini/shared";
 export const contactSchema = z
   .object({
     phone: z.string().transform((v, ctx) => {
@@ -24,6 +28,16 @@ export const emailSchema = z.string().transform((value, ctx) => {
   }
   return email;
 });
+export const homeCitySchema = z
+  .object({
+    municipalityCode: z
+      .string()
+      .regex(/^\d{7}$/)
+      .refine((code) => !!municipalityById(code), {
+        message: "Selecione sua cidade na lista.",
+      }),
+  })
+  .strict();
 export const roleSchema = z.enum(["client", "provider"]);
 export const profileSchema = z.object({ role: roleSchema }).strict();
 export const passwordSchema = z.string().superRefine((value, ctx) => {
@@ -34,6 +48,7 @@ export const registerSchema = z
   .object({
     registrationVersion: z.literal(2).optional(),
     contact: contactSchema.optional(),
+    homeCity: homeCitySchema.optional(),
     displayName: z.string().trim().min(2).max(120),
     email: emailSchema,
     password: passwordSchema,

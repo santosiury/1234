@@ -405,5 +405,9 @@ test("returning to foreground refreshes the focused received list and keeps answ
   row.version = 2;
   row.allowedActions = allowedRequestActions(row.status, "provider");
   await state("active");
-  expect(await screen.findByText("Aceita")).toBeTruthy();
+  expect(
+    await screen.findByRole("button", {
+      name: /^Ver solicitação de Serviço privado. Aceita./,
+    }),
+  ).toBeTruthy();
 });

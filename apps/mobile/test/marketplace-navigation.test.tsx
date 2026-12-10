@@ -100,6 +100,9 @@ beforeEach(() => {
     .spyOn(AuthApi.prototype, "addProfile")
     .mockImplementation(auth.addProfile.bind(auth));
   jest
+    .spyOn(AuthApi.prototype, "setHomeCity")
+    .mockImplementation(auth.setHomeCity.bind(auth));
+  jest
     .spyOn(MarketplaceHttp.prototype, "request")
     .mockImplementation(async (path, method = "GET", body, access) => {
       requests.push({ path, method, body, access });
@@ -2218,4 +2221,64 @@ test("first services go straight to choosing cities, with a clear remove action 
   expect(profile.services.map((s) => s.title)).toEqual([
     "Eletricista residencial",
   ]);
+});
+test("signed-in client searches in the home city, switches per search and edits it in the profile", async () => {
+  completeFixture();
+  auth.value.homeCity = { city: "Criciúma", state: "SC" };
+  await renderRouter(routes, { initialUrl: "/login" });
+  await screen.findByText("Que bom ter você aqui");
+  await login();
+  const bar = (city: string) =>
+    screen.findByRole("button", {
+      name: `Cidade da busca: ${city} — SC. Alterar cidade`,
+    });
+  await bar("Criciúma");
+  expect(screen.getByText("Sua cidade")).toBeTruthy();
+  await fireEvent.press(await bar("Criciúma"));
+  // Already at home: no shortcut back, but the registered city is explained.
+  expect(
+    screen.queryByRole("button", { name: /^Usar minha cidade/ }),
+  ).toBeNull();
+  expect(
+    screen.getByText(/Sua cidade cadastrada é Criciúma — SC/),
+  ).toBeTruthy();
+  await fireEvent.changeText(
+    screen.getByLabelText("Cidade da busca"),
+    "ararangua",
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Araranguá — SC" }),
+  );
+  expect(screen.getByText("Outra cidade, só nesta busca")).toBeTruthy();
+  await fireEvent.press(await bar("Araranguá"));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Usar minha cidade: Criciúma — SC" }),
+  );
+  await bar("Criciúma");
+  await fireEvent.press(screen.getByRole("button", { name: "Eletricista" }));
+  await screen.findByText("0 profissionais de Eletricista em Criciúma");
+  expect(lastProviderQuery().params.get("city")).toBe("Criciúma");
+  await testRouter.push("/client/profile");
+  await fireEvent.press(
+    await screen.findByRole("button", {
+      name: "Editar minha cidade: Criciúma — SC",
+    }),
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Cidade onde você mora"),
+    "florianopolis",
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Florianópolis — SC" }),
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Salvar cidade" }));
+  expect(await screen.findByText("Cidade atualizada.")).toBeTruthy();
+  expect(auth.homeCityCalls).toEqual(["4205407"]);
+  expect(
+    screen.getByRole("button", {
+      name: "Editar minha cidade: Florianópolis — SC",
+    }),
+  ).toBeTruthy();
+  await testRouter.push("/client");
+  await bar("Florianópolis");
 });

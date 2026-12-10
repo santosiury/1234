@@ -1,5 +1,6 @@
 import { ClientReputation } from "../reviews/ClientReputation";
 import { ContactEditor } from "../contact/ContactForm";
+import { HomeCityCard } from "../location/HomeCity";
 import { VerificationSummary } from "../auth/IdentityScreens";
 import { useProfessionalEntry } from "../marketplace/provider/navigation";
 import { useSession } from "../auth/session";
@@ -137,6 +138,7 @@ export function Profile({
                 ),
               )}
           </View>
+          <HomeCityCard key={`home:${state.user.id}`} />
           {state.user.profiles.client && (
             <ClientReputation key={`reputation:${state.user.id}`} />
           )}

@@ -370,3 +370,86 @@ test("simultaneous refresh use cannot leave two active successors", async () => 
     await f.app.close();
   }
 });
+test("client home city: chosen at registration, changed later, validated by IBGE code", async () => {
+  const f = await fixture();
+  try {
+    const invalid = await f.call("register", {
+      ...input,
+      homeCity: { municipalityCode: "0000000" },
+    });
+    assert.equal(invalid.status, 400);
+    assert.equal(f.repository.users.size, 0);
+    assert.equal(
+      (
+        await f.call("register", {
+          ...input,
+          homeCity: { municipalityCode: "4205407" },
+        })
+      ).status,
+      202,
+    );
+    const session = (await (
+      await f.call("login", { email: input.email, password: input.password })
+    ).json()) as AuthTokens;
+    assert.deepEqual(session.user.homeCity, {
+      city: "Florianópolis",
+      state: "SC",
+    });
+    const changed = await f.call(
+      "home-city",
+      { municipalityCode: "4204608" },
+      session.accessToken,
+    );
+    assert.equal(changed.status, 200);
+    assert.deepEqual(((await changed.json()) as AuthTokens["user"]).homeCity, {
+      city: "Criciúma",
+      state: "SC",
+    });
+    const me = (await (
+      await f.call("me", undefined, session.accessToken)
+    ).json()) as AuthTokens["user"];
+    assert.equal(me.homeCity?.city, "Criciúma");
+    for (const body of [
+      { municipalityCode: "9999999" },
+      { municipalityCode: "4204608", city: "Outra" },
+      { city: "Criciúma", state: "SC" },
+    ])
+      assert.equal(
+        (await f.call("home-city", body, session.accessToken)).status,
+        400,
+      );
+    assert.equal(
+      (await f.call("home-city", { municipalityCode: "4204608" })).status,
+      401,
+    );
+  } finally {
+    await f.app.close();
+  }
+});
+test("home city requires an active client profile", async () => {
+  const f = await fixture();
+  try {
+    assert.equal(
+      (
+        await f.call("register", {
+          ...input,
+          profiles: ["provider"],
+          contact: { ...input.contact, shareContact: false },
+        })
+      ).status,
+      202,
+    );
+    const session = (await (
+      await f.call("login", { email: input.email, password: input.password })
+    ).json()) as AuthTokens;
+    assert.equal(session.user.homeCity, undefined);
+    const denied = await f.call(
+      "home-city",
+      { municipalityCode: "4204608" },
+      session.accessToken,
+    );
+    assert.equal(denied.status, 403);
+  } finally {
+    await f.app.close();
+  }
+});

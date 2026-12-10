@@ -4,6 +4,7 @@ import type {
   ExperienceMode,
   RegisterInput,
 } from "@omini/shared";
+import { municipalityById } from "@omini/shared";
 import { AuthFailure, AuthTransport } from "../../src/auth/api";
 import type { SessionStorage, StoredSession } from "../../src/auth/storage";
 export const user: AuthUser = {
@@ -64,6 +65,15 @@ export class FakeAuthApi implements AuthTransport {
   async me(access: string) {
     if (this.forceUnauthorized || access !== `access-${this.counter}`)
       throw new AuthFailure(401, "SESSION_EXPIRED", "Expired");
+    return this.value;
+  }
+  homeCityCalls: string[] = [];
+  async setHomeCity(_access: string, municipalityCode: string) {
+    this.homeCityCalls.push(municipalityCode);
+    const town = municipalityById(municipalityCode);
+    if (!town)
+      throw new AuthFailure(400, "VALIDATION_ERROR", "Cidade inválida");
+    this.value.homeCity = { city: town.city, state: town.state };
     return this.value;
   }
   async addProfile(_access: string, role: ExperienceMode) {

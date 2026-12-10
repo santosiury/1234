@@ -12,7 +12,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { theme } from "../theme";
 import {
@@ -58,6 +58,7 @@ import {
   Initials,
   RequestCard,
   RequestStatusFilter,
+  StatusPill,
   requestDate,
 } from "./components";
 const errorMessage = (error: unknown) =>
@@ -122,8 +123,7 @@ function RequestList({ side }: { side: RequestParticipant }) {
   const { monitor, state: updates } = useRequestUpdates();
   const api = useRequestsApi();
   const [page, setPage] = useState(1),
-    [status, setStatus] = useState<RequestStatus>(),
-    [filters, setFilters] = useState(false);
+    [status, setStatus] = useState<RequestStatus>();
   const feedback = useRequestFeedback();
   const result = useRemote(
     useCallback(
@@ -133,6 +133,11 @@ function RequestList({ side }: { side: RequestParticipant }) {
     true,
   );
   useMonitorRefresh(result.reload, updates.revision);
+  const notice = updateMessage(updates, side);
+  const total = result.data?.total ?? 0;
+  const pages = result.data
+    ? Math.max(1, Math.ceil(total / result.data.pageSize))
+    : 1;
   return (
     <ScreenContainer>
       <ProviderHeader
@@ -145,26 +150,23 @@ function RequestList({ side }: { side: RequestParticipant }) {
           side === "provider" ? () => router.dismissTo("/provider") : undefined
         }
       />
-      {!!updateMessage(updates, side) && (
-        <Text accessibilityLiveRegion="polite" style={ui.small}>
-          {updateMessage(updates, side)}
-        </Text>
-      )}
-      {!!updates.error && (
-        <>
-          <Text style={ui.small}>{updates.error}</Text>
-          <TextButton
-            title="Atualizar avisos"
-            onPress={() => void monitor?.refresh()}
-          />
-        </>
-      )}
-      {side === "client" && session.user && (
-        <PendingRequestHint owner={session.user.id} />
-      )}
       {side === "client" && feedback.sent && (
-        <>
-          <Feedback message="Solicitação enviada!" error={false} />
+        <View style={[ui.card, listStyles.sent]}>
+          <View style={[ui.row, { gap: theme.space.sm }]}>
+            <View style={listStyles.sentIcon}>
+              <Ionicons
+                name="checkmark"
+                size={20}
+                color={theme.colors.onAccent}
+              />
+            </View>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[ui.section, { flex: 1 }]}
+            >
+              Solicitação enviada!
+            </Text>
+          </View>
           <Text style={ui.text}>
             Seu pedido foi enviado ao profissional. Você poderá acompanhar as
             atualizações em Suas solicitações.
@@ -182,31 +184,68 @@ function RequestList({ side }: { side: RequestParticipant }) {
             }}
           />
           <TextButton title="Entendi" onPress={feedback.clear} />
-        </>
+        </View>
       )}
-      <TextButton
-        title="Filtrar por status"
-        expanded={filters}
-        onPress={() => setFilters((v) => !v)}
-      />
-      {filters && (
-        <RequestStatusFilter
-          selected={status}
-          onSelect={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
-        />
+      {side === "client" && session.user && (
+        <PendingRequestHint owner={session.user.id} />
       )}
-      <PrimaryButton
-        secondary
-        title="Atualizar solicitações"
-        loading={result.loading}
-        onPress={() => {
-          result.reload();
-          void monitor?.refresh();
+      {(!!notice || !!updates.error) && (
+        <View style={listStyles.notice}>
+          <Ionicons
+            name={
+              updates.error ? "alert-circle-outline" : "notifications-outline"
+            }
+            size={18}
+            color={theme.colors.ink}
+            accessible={false}
+          />
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[ui.small, { flex: 1, color: theme.colors.ink }]}
+          >
+            {updates.error || notice}
+          </Text>
+          {!!updates.error && (
+            <TextButton
+              title="Atualizar avisos"
+              onPress={() => void monitor?.refresh()}
+            />
+          )}
+        </View>
+      )}
+      <RequestStatusFilter
+        selected={status}
+        onSelect={(value) => {
+          setStatus(value);
+          setPage(1);
         }}
       />
+      <View style={listStyles.toolbar}>
+        <Text style={listStyles.count}>
+          {result.data
+            ? `${total} ${total === 1 ? "solicitação" : "solicitações"}`
+            : " "}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Atualizar solicitações"
+          accessibilityState={{ busy: result.loading }}
+          disabled={result.loading}
+          onPress={() => {
+            result.reload();
+            void monitor?.refresh();
+          }}
+          style={({ pressed }) => [
+            listStyles.refresh,
+            pressed ? { backgroundColor: theme.colors.pale } : null,
+          ]}
+        >
+          <Ionicons name="refresh" size={16} color={theme.colors.ink} />
+          <Text style={listStyles.refreshText}>
+            {result.loading ? "Atualizando…" : "Atualizar"}
+          </Text>
+        </Pressable>
+      </View>
       <RemoteStatus {...result} loading={result.loading && !result.data} />
       {result.data && (
         <>
@@ -214,9 +253,11 @@ function RequestList({ side }: { side: RequestParticipant }) {
             <EmptyState
               title="Nenhuma solicitação encontrada"
               description={
-                side === "client"
-                  ? "Quando você solicitar um serviço, poderá acompanhar tudo por aqui."
-                  : "As solicitações dos seus clientes aparecerão aqui."
+                status
+                  ? "Nenhuma solicitação com este status. Escolha outro filtro."
+                  : side === "client"
+                    ? "Quando você solicitar um serviço, poderá acompanhar tudo por aqui."
+                    : "As solicitações dos seus clientes aparecerão aqui."
               }
             />
           )}
@@ -239,24 +280,84 @@ function RequestList({ side }: { side: RequestParticipant }) {
               }}
             />
           ))}
-          <Text style={ui.small}>
-            Página {page} · {result.data.total} solicitações
-          </Text>
-          <TextButton
-            title="Página anterior"
-            disabled={page === 1}
-            onPress={() => setPage((n) => n - 1)}
-          />
-          <TextButton
-            title="Próxima página"
-            disabled={page * result.data.pageSize >= result.data.total}
-            onPress={() => setPage((n) => n + 1)}
-          />
+          {pages > 1 && (
+            <View style={listStyles.pager}>
+              <TextButton
+                title="Página anterior"
+                icon="chevron-back"
+                disabled={page === 1}
+                onPress={() => setPage((n) => n - 1)}
+              />
+              <Text style={listStyles.pageText}>
+                {page} de {pages}
+              </Text>
+              <TextButton
+                title="Próxima página"
+                disabled={page >= pages}
+                onPress={() => setPage((n) => n + 1)}
+              />
+            </View>
+          )}
         </>
       )}
     </ScreenContainer>
   );
 }
+const listStyles = StyleSheet.create({
+  sent: { gap: theme.space.sm, borderColor: theme.colors.focus },
+  sentIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.colors.accent,
+  },
+  notice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.space.xs,
+    padding: theme.space.sm,
+    borderRadius: theme.radii.small,
+    backgroundColor: theme.colors.pale,
+  },
+  toolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  count: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: theme.type.small,
+    color: theme.colors.muted,
+  },
+  refresh: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: theme.space.sm,
+    borderRadius: theme.radii.pill,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  refreshText: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: theme.type.small,
+    color: theme.colors.ink,
+  },
+  pager: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  pageText: {
+    fontFamily: theme.fonts.medium,
+    fontSize: theme.type.small,
+    color: theme.colors.muted,
+  },
+});
 const actions: Record<
   RequestAction,
   { title: string; confirmation: string; description: string }
@@ -705,43 +806,6 @@ function stepIndex(status: RequestStatus) {
       return -1;
   }
 }
-function StatusPill({ status }: { status: RequestStatus }) {
-  const ended = status === "CANCELLED" || status === "REJECTED";
-  const done = status === "COMPLETED";
-  return (
-    <View
-      style={[
-        detailStyles.pill,
-        ended
-          ? { backgroundColor: theme.colors.dangerSurface }
-          : done
-            ? { backgroundColor: theme.colors.pale }
-            : { backgroundColor: theme.colors.background },
-      ]}
-    >
-      <View
-        style={[
-          detailStyles.pillDot,
-          {
-            backgroundColor: ended
-              ? theme.colors.danger
-              : done
-                ? theme.colors.success
-                : theme.colors.focus,
-          },
-        ]}
-      />
-      <Text
-        style={[
-          detailStyles.pillText,
-          { color: ended ? theme.colors.danger : theme.colors.ink },
-        ]}
-      >
-        {REQUEST_STATUS_LABELS[status]}
-      </Text>
-    </View>
-  );
-}
 function RequestProgress({ status }: { status: RequestStatus }) {
   const current = stepIndex(status);
   if (current < 0) return null;
@@ -953,21 +1017,6 @@ const detailStyles = StyleSheet.create({
     fontSize: theme.type.body,
     lineHeight: 22,
     color: theme.colors.ink,
-  },
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: theme.space.sm,
-    paddingVertical: 6,
-    borderRadius: theme.radii.pill,
-    flexShrink: 1,
-  },
-  pillDot: { width: 8, height: 8, borderRadius: 4 },
-  pillText: {
-    fontFamily: theme.fonts.semibold,
-    fontSize: theme.type.caption,
-    lineHeight: 16,
   },
   progress: {
     flexDirection: "row",

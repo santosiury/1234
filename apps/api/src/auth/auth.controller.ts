@@ -8,7 +8,13 @@ import {
   Post,
   UseGuards,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiTags, ApiBody, ApiResponse } from "@nestjs/swagger";
+import {
+  ApiBearerAuth,
+  ApiTags,
+  ApiBody,
+  ApiOperation,
+  ApiResponse,
+} from "@nestjs/swagger";
 import type { AuthUser } from "@omini/shared";
 import { AuthService } from "./auth.service";
 import { AccessGuard, CurrentUser } from "./auth.guard";
@@ -19,6 +25,7 @@ import {
   refreshSchema,
   registerSchema,
   profileSchema,
+  homeCitySchema,
 } from "./auth.validation";
 @ApiTags("auth")
 @UseGuards(AuthRateGuard)
@@ -45,6 +52,16 @@ export class AuthController {
           writeOnly: true,
           minLength: 8,
           maxLength: 128,
+        },
+        homeCity: {
+          type: "object",
+          description:
+            "Cidade onde o cliente mora (código IBGE). Usada como cidade padrão de busca; sem ela, o perfil cliente começa em Araranguá/SC.",
+          required: ["municipalityCode"],
+          additionalProperties: false,
+          properties: {
+            municipalityCode: { type: "string", pattern: "^\d{7}$" },
+          },
         },
         contact: {
           type: "object",
@@ -167,5 +184,33 @@ export class AuthController {
   @Header("Cache-Control", "no-store")
   addProfile(@CurrentUser() user: AuthUser, @Body() body: unknown) {
     return this.auth.addProfile(user.id, parseInput(profileSchema, body).role);
+  }
+  @ApiOperation({
+    summary: "Cidade onde o cliente mora (padrão de busca e solicitações)",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["municipalityCode"],
+      additionalProperties: false,
+      properties: {
+        municipalityCode: {
+          type: "string",
+          pattern: "^\\d{7}$",
+          description: "Código IBGE do município",
+        },
+      },
+    },
+  })
+  @Post("home-city")
+  @UseGuards(AccessGuard)
+  @ApiBearerAuth()
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  setHomeCity(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    return this.auth.setHomeCity(
+      user.id,
+      parseInput(homeCitySchema, body).municipalityCode,
+    );
   }
 }

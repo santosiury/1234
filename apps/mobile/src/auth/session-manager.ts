@@ -219,6 +219,17 @@ export class SessionManager {
       return user;
     });
   }
+  /** Saves the client's home city; the session keeps the returned user. */
+  setHomeCity(municipalityCode: string) {
+    return this.exclusive(async () => {
+      const user = await this.authorized((access) =>
+        this.api.setHomeCity(access, municipalityCode),
+      );
+      if (this.tokens) this.tokens.user = user;
+      this.update("authenticated", user);
+      return user;
+    });
+  }
   addProfile(role: ExperienceMode) {
     return this.exclusive(async () => {
       const user = await this.authorized((access) =>
