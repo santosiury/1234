@@ -280,3 +280,11 @@ A branch da Fase 2.8 (`0c99994`, com busca unificada do cliente, serviços agrup
 - **Testes da 2.9 adaptados à navegação atual:** os quatro testes de catálogo usam `/catalog/results` e os chips de categoria em vez de `/client/search`/`/client/categories` e da paginação antiga; continuam verificando multicategoria sem duplicidade, reinício da paginação com filtros combinados, recarga ao retornar e descarte de resposta atrasada. O texto de confirmação de envio passou a ser "Solicitação enviada!".
 - **Verificação:** API 350 testes, mobile 316 testes em 29 suítes, typecheck e lint aprovados; bundles Android/iOS gerados pelo Metro local. Sem SQL, migration ou alteração de ambiente.
 - **Pendências inalteradas:** homologação em aparelho e banco de testes desta fase; regra completa de "Informar conclusão" ainda indefinida pelo responsável.
+
+## Decisão sobre "Informar conclusão" (2026-12-09)
+
+O critério adicional que estava incompleto no roadmap ("deve ficar disponível somente...") foi **descartado pelo responsável**. Permanece a regra atual, já coberta pelos testes: o prestador participante informa a conclusão somente em `IN_PROGRESS`; o cliente confirma ou reabre com motivo em `AWAITING_CONFIRMATION`; ambos podem cancelar nos estados não finais conforme a matriz acima.
+
+## Homologação (2026-12-09)
+
+Roteiro aprovado em aparelho pelo responsável: multicategoria, texto restrito à categoria, serviço desativado com recarga ao voltar do perfil, isolamento ao sair/entrar com formulário aberto e telas da 2.8 integradas. Conferência somente leitura no SQL Server de homologação: 16 solicitações e 67 eventos sem violações de transição, ator, datas, cancelamento ou avaliações; nenhuma solicitação criada no teste de isolamento; 21 serviços sem duplicidade e nenhum ativo em categoria inativa. Não houve prestador com três categorias nos dados de homologação (máximo de duas); o caso de três é coberto pelos testes automatizados.
