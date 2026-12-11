@@ -8,10 +8,12 @@ import {
   type ServiceRequestSummary,
 } from "@omini/shared";
 import { ProviderReviews } from "../reviews/ProviderReviews";
+import { SafetyActions } from "../moderation/components";
 import {
   Fragment,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -52,7 +54,15 @@ import {
   PublicProfessionalCard,
   RemoteStatus,
 } from "./components";
-const api = new CatalogApi();
+const publicApi = new CatalogApi();
+/** Signed-in searches carry the session so blocked accounts stay hidden. */
+function useCatalogApi() {
+  const { manager, state } = useSession();
+  return useMemo(
+    () => (state.user ? new CatalogApi(manager) : publicApi),
+    [manager, state.user?.id, state.entryRevision],
+  );
+}
 const DEFAULT_LOCATION: CityLocation = { city: "Araranguá", state: "SC" };
 const PAGE_SIZE = 10;
 const SEARCH_DELAY_MS = 400;
@@ -181,7 +191,7 @@ const steps = [
   { icon: "star-outline", title: "Avalie", text: "Conte como foi." },
 ] as const;
 export function CatalogHome() {
-  const categories = useRemote(useCallback(() => api.categories(), []));
+  const categories = useRemote(useCallback(() => publicApi.categories(), []));
   const [text, setText] = useState("");
   const [suggesting, setSuggesting] = useState(false);
   const { state } = useSession();
@@ -283,7 +293,8 @@ export function CatalogHome() {
 export function CatalogResults() {
   const params = useLocalSearchParams<ResultsParams>();
   const { mode } = useMode();
-  const categories = useRemote(useCallback(() => api.categories(), []));
+  const categories = useRemote(useCallback(() => publicApi.categories(), []));
+  const api = useCatalogApi();
   const [text, setText] = useState(params.q ?? "");
   const [suggesting, setSuggesting] = useState(false);
   const [q, setQ] = useState((params.q ?? "").trim());
@@ -373,7 +384,7 @@ export function CatalogResults() {
     return () => {
       active = false;
     };
-  }, [key, q, categoryId, location.city, location.state, page, attempt]);
+  }, [key, q, categoryId, location.city, location.state, page, attempt, api]);
   if (mode !== "client") return <Redirect href="/" />;
   const selected = categories.data?.find((c) => c.id === categoryId);
   return (
@@ -525,7 +536,9 @@ function LoadedDetail({
   id: string;
   location: CityLocation | null;
 }) {
-  const result = useRemote(useCallback(() => api.provider(id), [id]));
+  const api = useCatalogApi();
+  const signedIn = !!useSession().state.user;
+  const result = useRemote(useCallback(() => api.provider(id), [api, id]));
   const person = result.data;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const groups = groupByCategory(person?.services ?? []);
@@ -636,6 +649,24 @@ function LoadedDetail({
             );
           })}
           <ProviderReviews providerId={person.id} />
+          {signedIn && (
+            <SafetyActions
+              title="ALGO ERRADO COM ESTE PERFIL?"
+              report={{
+                type: "PROVIDER",
+                id: person.id,
+                name: person.professionalName,
+              }}
+              block={{
+                input: { providerId: person.id },
+                name: person.professionalName,
+                label: "Bloquear profissional",
+              }}
+              onBlocked={() =>
+                router.canGoBack() ? router.back() : router.replace("/client")
+              }
+            />
+          )}
         </>
       )}
     </ScreenContainer>

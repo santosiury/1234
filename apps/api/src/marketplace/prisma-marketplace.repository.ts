@@ -335,16 +335,35 @@ export class PrismaMarketplaceRepository extends MarketplaceRepository {
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
   }
-  async detail(id: string) {
+  async detail(id: string, viewerId?: string) {
     const profile = await this.prisma.orm().providerProfile.findFirst({
-      where: { ...visible, id },
+      where: {
+        ...visible,
+        id,
+        ...(viewerId
+          ? {
+              AND: [
+                {
+                  user: {
+                    blocksMade: {
+                      none: { blockedId: viewerId, removedAt: null },
+                    },
+                    blocksReceived: {
+                      none: { blockerId: viewerId, removedAt: null },
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
       select: publicSelect,
     });
     return profile ? publicProfile(profile) : null;
   }
-  async list(query: ParsedCatalogQuery) {
+  async list(query: ParsedCatalogQuery, viewerId?: string) {
     const db = this.prisma.orm();
-    const where = catalogWhere(query);
+    const where = catalogWhere(query, viewerId);
     const [{ total }] = await db.$queryRaw<
       { total: number }[]
     >`SELECT COUNT(*) AS [total] FROM [dbo].[ProviderProfile] p INNER JOIN [dbo].[User] u ON u.[id] = p.[userId] WHERE ${where}`;

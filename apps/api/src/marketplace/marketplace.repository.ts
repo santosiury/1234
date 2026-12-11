@@ -20,8 +20,15 @@ export abstract class MarketplaceRepository {
     input: CreateServicesBatchInput,
   ): Promise<ServicesBatchResult>;
   abstract categories(): Promise<CatalogCategory[]>;
-  abstract list(query: ParsedCatalogQuery): Promise<ProviderPage>;
-  abstract detail(id: string): Promise<PublicProvider | null>;
+  /** viewerId hides providers blocked by or blocking the viewer. */
+  abstract list(
+    query: ParsedCatalogQuery,
+    viewerId?: string,
+  ): Promise<ProviderPage>;
+  abstract detail(
+    id: string,
+    viewerId?: string,
+  ): Promise<PublicProvider | null>;
   abstract own(userId: string): Promise<ProviderWorkspace>;
   abstract updateProfile(
     userId: string,

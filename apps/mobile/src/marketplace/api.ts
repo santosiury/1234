@@ -53,6 +53,16 @@ const messages: Record<string, string> = {
   NOT_FOUND: "Esse cadastro não está disponível.",
   TOO_MANY_ATTEMPTS: "Muitas consultas. Aguarde e tente novamente.",
   SESSION_EXPIRED: "Sua sessão expirou. Entre novamente.",
+  PROVIDER_UNAVAILABLE:
+    "Não é possível enviar uma solicitação para este profissional.",
+  TARGET_UNAVAILABLE: "Não encontramos este conteúdo.",
+  REPORT_ALREADY_OPEN: "Você já tem uma denúncia em análise sobre isto.",
+  REPORT_LIMIT:
+    "Você atingiu o limite de denúncias por dia. Tente novamente amanhã.",
+  SELF_REPORT: "Você não pode denunciar o próprio perfil.",
+  SELF_BLOCK: "Você não pode bloquear a si mesmo.",
+  BLOCK_LIMIT: "Você atingiu o limite de contas bloqueadas.",
+  MODERATION_UNAVAILABLE: "Não foi possível concluir agora. Tente novamente.",
 };
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object";
@@ -210,6 +220,8 @@ export class MarketplaceHttp {
               : "O catálogo está temporariamente indisponível. Tente novamente."),
         );
       }
+      // 204: the action succeeded and there is nothing to read.
+      if (response.status === 204) return null;
       try {
         return await response.json();
       } catch {
@@ -228,7 +240,25 @@ export class MarketplaceHttp {
   }
 }
 const http = new MarketplaceHttp();
+/**
+ * Public catalog. With a signed-in session the request carries the token so
+ * the API can hide blocked accounts; an expired session falls back to the
+ * anonymous catalog, exactly as the API treats an expired token.
+ */
 export class CatalogApi {
+  constructor(private readonly session?: SessionManager) {}
+  private async get(path: string) {
+    if (!this.session?.state.user) return http.request(path);
+    try {
+      return await this.session.request((access) =>
+        http.request(path, "GET", undefined, access),
+      );
+    } catch (error) {
+      if (error instanceof AuthFailure && error.status === 401)
+        return http.request(path);
+      throw error;
+    }
+  }
   async categories() {
     return parse(
       await http.request("catalog/categories"),
@@ -241,7 +271,7 @@ export class CatalogApi {
       if (key !== "neighborhood" && value !== undefined && value !== "")
         params.set(key, String(value));
     const result = parse(
-      await http.request(`catalog/providers?${params.toString()}`),
+      await this.get(`catalog/providers?${params.toString()}`),
       page,
     );
     return {
@@ -254,7 +284,7 @@ export class CatalogApi {
   }
   async provider(id: string) {
     const result = parse(
-      await http.request(`catalog/providers/${encodeURIComponent(id)}`),
+      await this.get(`catalog/providers/${encodeURIComponent(id)}`),
       provider,
     );
     return {

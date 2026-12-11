@@ -195,6 +195,13 @@ export class RequestsService {
           "SELF_REQUEST",
           "Você não pode solicitar seu próprio serviço.",
         );
+      // Same message whoever blocked: the client never learns it was blocked.
+      if (await tx.blocked(userId, target.providerUserId))
+        throw new ApiError(
+          403,
+          "PROVIDER_UNAVAILABLE",
+          "Não é possível enviar uma solicitação para este profissional.",
+        );
       const now = await tx.now();
       const row = await tx.insert({
         ...content,

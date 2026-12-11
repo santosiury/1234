@@ -43,6 +43,8 @@ export interface RequestsTx {
   now(): Promise<Date>;
   actor(id: string): Promise<RequestActor | null>;
   target(input: CreateRequestInput): Promise<RequestTarget | null>;
+  /** True when either user has an active block on the other. */
+  blocked(a: string, b: string): Promise<boolean>;
   operation(actorId: string, key: string): Promise<EventRow | null>;
   byKey(actorId: string, key: string): Promise<RequestRow | null>;
   get(id: string): Promise<RequestRow | null>;

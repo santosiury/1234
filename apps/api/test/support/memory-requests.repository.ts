@@ -14,6 +14,8 @@ export class MemoryRequestsRepository extends RequestsRepository {
   history: EventRow[] = [];
   failAppend = false;
   failRead = false;
+  /** Optional block lookup shared with the memory moderation repository. */
+  isBlocked: (a: string, b: string) => boolean = () => false;
   private tail: Promise<unknown> = Promise.resolve();
   private clock = Date.now();
   constructor(
@@ -42,6 +44,7 @@ export class MemoryRequestsRepository extends RequestsRepository {
               }
             : null;
         },
+        blocked: async (a, b) => this.isBlocked(a, b),
         target: async (input) => {
           const entry = [...this.catalog.profiles.entries()].find(
             ([, p]) => p.id === input.providerId && p.isActive,

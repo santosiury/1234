@@ -6,7 +6,7 @@ import { PrismaAuthRepository } from "./prisma-auth.repository";
 import { AuthService } from "./auth.service";
 import { AuthController } from "./auth.controller";
 import { PasswordService } from "./password.service";
-import { AccessGuard } from "./auth.guard";
+import { AccessGuard, OptionalAccessGuard } from "./auth.guard";
 import { AuthRateGuard } from "./auth-rate.guard";
 import { IdentityRepository } from "./identity.repository";
 import { PrismaIdentityRepository } from "./prisma-identity.repository";
@@ -24,6 +24,7 @@ import { IdentityRecoveryQueue } from "./identity-recovery.queue";
     AuthService,
     PasswordService,
     AccessGuard,
+    OptionalAccessGuard,
     AuthRateGuard,
     IdentityService,
     IdentityRecoveryQueue,
@@ -36,6 +37,6 @@ import { IdentityRecoveryQueue } from "./identity-recovery.queue";
     { provide: AuthRepository, useClass: PrismaAuthRepository },
   ],
   controllers: [AuthController, IdentityController],
-  exports: [AuthService, AccessGuard],
+  exports: [AuthService, AccessGuard, OptionalAccessGuard],
 })
 export class AuthModule {}

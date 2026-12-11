@@ -103,6 +103,16 @@ export class PrismaRequestsRepository extends RequestsRepository {
                 }
               : null;
           },
+          blocked: async (a, b) =>
+            (await db.userBlock.count({
+              where: {
+                removedAt: null,
+                OR: [
+                  { blockerId: a, blockedId: b },
+                  { blockerId: b, blockedId: a },
+                ],
+              },
+            })) > 0,
           target: async (input) => {
             const service = await db.providerService.findFirst({
               where: {

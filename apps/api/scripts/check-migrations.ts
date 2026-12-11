@@ -1,3 +1,5 @@
+import { validateModerationMigration } from "./moderation-migration-validation";
+import { validateAdminMigration } from "./admin-migration-validation";
 import { validateProtectedReviewsMigration } from "./protected-reviews-migration-validation";
 import { validateIdentityMigration } from "./identity-migration-validation";
 import { readFile } from "node:fs/promises";
@@ -69,15 +71,45 @@ async function main() {
       "utf8",
     ),
   );
+  const phase29 = await readFile(
+    "prisma/history/phase29.prisma.snapshot",
+    "utf8",
+  );
   await validateIdentityMigration(
     await readFile("prisma/history/phase26.prisma.snapshot", "utf8"),
-    current,
+    phase29,
     await readFile(
       "prisma/migrations/20261129000000_identity_access/migration.sql",
       "utf8",
     ),
   );
   console.log("Identity migration contract passed; SQL was NOT executed.");
+  const phase30Admin = await readFile(
+    "prisma/history/phase30-admin.prisma.snapshot",
+    "utf8",
+  );
+  await validateAdminMigration(
+    phase29,
+    phase30Admin,
+    await readFile(
+      "prisma/migrations/20261210000000_admin_foundation/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Admin foundation migration contract passed (grants + append-only audit); SQL was NOT executed.",
+  );
+  await validateModerationMigration(
+    phase30Admin,
+    current,
+    await readFile(
+      "prisma/migrations/20261211000000_reports_blocks/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Reports and blocks migration contract passed (append-only history); SQL was NOT executed.",
+  );
   console.log(
     "Protected review migration contract passed; SQL was NOT executed.",
   );

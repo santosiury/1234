@@ -21,7 +21,12 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import type { AuthUser } from "@omini/shared";
-import { AccessGuard, CurrentUser } from "../auth/auth.guard";
+import {
+  AccessGuard,
+  CurrentUser,
+  OptionalAccessGuard,
+  OptionalUser,
+} from "../auth/auth.guard";
 import { parseInput } from "../auth/auth.validation";
 import { ApiError } from "../api-error";
 import { MarketplaceService } from "./marketplace.service";
@@ -168,18 +173,26 @@ export class CatalogController {
     },
   })
   @Header("Cache-Control", "no-store")
-  providers(@Query() query: unknown) {
+  @UseGuards(OptionalAccessGuard)
+  providers(
+    @Query() query: unknown,
+    @OptionalUser() viewer: AuthUser | undefined,
+  ) {
     return this.service.run((repo) =>
-      repo.list(parseInput(catalogQuerySchema, query)),
+      repo.list(parseInput(catalogQuerySchema, query), viewer?.id),
     );
   }
   @Get("providers/:id")
   @ApiResponse({ status: 200, schema: publicResponse })
   @ApiParam({ name: "id", format: "uuid" })
   @Header("Cache-Control", "no-store")
-  detail(@Param("id") id: string) {
+  @UseGuards(OptionalAccessGuard)
+  detail(
+    @Param("id") id: string,
+    @OptionalUser() viewer: AuthUser | undefined,
+  ) {
     return this.service.run(async (repo) => {
-      const result = await repo.detail(parseInput(idSchema, id));
+      const result = await repo.detail(parseInput(idSchema, id), viewer?.id);
       if (!result)
         throw new ApiError(404, "NOT_FOUND", "Profissional não encontrado.");
       return result;

@@ -339,3 +339,5 @@ export interface ReviewsPage {
 export * from "./reputation";
 export * from "./password-policy";
 export * from "./municipality-catalog";
+export * from "./admin";
+export * from "./moderation";

@@ -51,6 +51,7 @@ import { useRemote } from "../marketplace/hooks";
 import { RemoteStatus } from "../marketplace/components";
 import { FlowDialog, ProviderHeader } from "../marketplace/provider/FlowUI";
 import { isRequestId } from "./api";
+import { SafetyActions } from "../moderation/components";
 import { useRequestFeedback } from "./feedback";
 import { PendingRequestHint } from "./NewRequest";
 import {
@@ -541,6 +542,11 @@ function RequestDetail({ id, side }: { id: string; side: RequestParticipant }) {
       input: { version: row.version, idempotencyKey: randomUUID() },
     });
   }
+  const counterpart = row
+    ? row.viewer === "client"
+      ? row.providerNameSnapshot
+      : row.clientNameSnapshot
+    : "";
   async function submit() {
     if (!pending || inFlight.current) return;
     if (pending.action === "reopen" && reason.trim().length < 10) {
@@ -623,6 +629,24 @@ function RequestDetail({ id, side }: { id: string; side: RequestParticipant }) {
             !["COMPLETED", "CANCELLED", "REJECTED"].includes(row.status) && (
               <ClientReputation requestId={row.id} />
             )}
+          <SafetyActions
+            key={`safety:${row.id}`}
+            title="ALGUM PROBLEMA NESTE ATENDIMENTO?"
+            report={{
+              type: "REQUEST_USER",
+              id: row.id,
+              name: counterpart,
+              asClient: row.viewer === "client",
+            }}
+            block={{
+              input: { requestId: row.id },
+              name: counterpart,
+              label:
+                row.viewer === "client"
+                  ? "Bloquear profissional"
+                  : "Bloquear cliente",
+            }}
+          />
           <TextButton
             title="Consultar histórico"
             icon="time-outline"

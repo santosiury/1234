@@ -10,6 +10,13 @@ datasource db {
 }
 
 model User {
+  adminGrants AdminGrant[]
+  reportsFiled Report[] @relation("ReportReporter")
+  reportsReceived Report[] @relation("ReportSubject")
+  reportEvents ReportEvent[]
+  blocksMade UserBlock[] @relation("BlockBlocker")
+  blocksReceived UserBlock[] @relation("BlockBlocked")
+  adminAuditEntries AdminAuditLog[]
   identityChallenges IdentityChallenge[]
   contactVerifications ContactVerification[]
   participantReviewsWritten ParticipantReview[] @relation("ParticipantReviewAuthor")
@@ -304,4 +311,95 @@ model RecoveryOutbox {
   failedAt DateTime? @db.DateTime2
   @@index([completedAt, failedAt, availableAt])
   @@index([recipientHash, completedAt, failedAt])
+}
+
+/// Phase 3.0/3.1: administrative role, granted only by a reviewed owner script.
+/// Never deleted; revocation keeps the row (triggers forbid DELETE/history edits).
+/// A filtered unique index allows one active grant per user.
+model AdminGrant {
+  id           String    @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  userId       String    @db.UniqueIdentifier
+  reason       String    @db.NVarChar(500)
+  grantedAt    DateTime  @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  revokedAt    DateTime? @db.DateTime2
+  revokeReason String?   @db.NVarChar(500)
+  user         User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([userId])
+}
+
+/// Append-only trail of administrative actions (trigger forbids UPDATE/DELETE).
+/// No personal data: targets are ids, reasons are written by the administrator.
+model AdminAuditLog {
+  id         String   @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  actorId    String   @db.UniqueIdentifier
+  action     String   @db.NVarChar(40)
+  targetType String   @db.NVarChar(24)
+  targetId   String?  @db.NVarChar(64)
+  reason     String?  @db.NVarChar(1000)
+  createdAt  DateTime @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+}
+
+/// Phase 3.0 B2: report or review dispute filed by a user. Never deleted; the
+/// status only moves forward through moderation (B4). Reporter identity is
+/// never disclosed to the reported account.
+model Report {
+  id                 String        @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  reporterId         String        @db.UniqueIdentifier
+  subjectUserId      String        @db.UniqueIdentifier
+  targetType         String        @db.NVarChar(16)
+  targetId           String        @db.UniqueIdentifier
+  targetNameSnapshot String        @db.NVarChar(120)
+  reason             String        @db.NVarChar(24)
+  details            String?       @db.NVarChar(1000)
+  status             String        @default("OPEN") @db.NVarChar(12)
+  createdAt          DateTime      @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updatedAt          DateTime      @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
+  resolvedAt         DateTime?     @db.DateTime2
+  reporter           User          @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subject            User          @relation("ReportSubject", fields: [subjectUserId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  events             ReportEvent[]
+
+  @@index([status, createdAt])
+  @@index([reporterId, createdAt])
+  @@index([subjectUserId, createdAt])
+  @@index([targetType, targetId])
+}
+
+/// Append-only history of a report (trigger forbids UPDATE/DELETE).
+model ReportEvent {
+  id         String   @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  reportId   String   @db.UniqueIdentifier
+  actorId    String   @db.UniqueIdentifier
+  action     String   @db.NVarChar(24)
+  fromStatus String?  @db.NVarChar(12)
+  toStatus   String   @db.NVarChar(12)
+  note       String?  @db.NVarChar(1000)
+  createdAt  DateTime @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  report     Report   @relation(fields: [reportId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([reportId, createdAt])
+}
+
+/// Phase 3.0 B3: a user blocks another one. Blocking prevents new contact in
+/// both directions; open requests keep their normal flow. Unblocking only sets
+/// removedAt (trigger forbids DELETE and history edits).
+model UserBlock {
+  id           String    @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  blockerId    String    @db.UniqueIdentifier
+  blockedId    String    @db.UniqueIdentifier
+  nameSnapshot String    @db.NVarChar(120)
+  createdAt    DateTime  @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  removedAt    DateTime? @db.DateTime2
+  blocker      User      @relation("BlockBlocker", fields: [blockerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  blocked      User      @relation("BlockBlocked", fields: [blockedId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([blockerId, removedAt])
+  @@index([blockedId, removedAt])
 }

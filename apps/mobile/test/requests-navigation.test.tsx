@@ -4,6 +4,7 @@ import {
   renderRouter,
   screen,
   testRouter,
+  waitFor,
 } from "expo-router/testing-library";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -19,6 +20,10 @@ import {
   type RequestAction,
   type RequestActionInput,
   type CancelRequestInput,
+  type BlockInput,
+  type BlockView,
+  type ReportInput,
+  type ReportView,
 } from "@omini/shared";
 import { RequestsApi } from "../src/requests/api";
 import { AuthApi, AuthFailure } from "../src/auth/api";
@@ -27,6 +32,7 @@ import { MarketplaceHttp } from "../src/marketplace/api";
 import { FakeAuthApi } from "./support/auth-fakes";
 import { routes } from "./support/routes";
 import { pendingRequests } from "../src/requests/pending";
+import { ModerationApi } from "../src/moderation/api";
 const clientId = "10000000-0000-4000-8000-000000000001",
   providerUserId = "10000000-0000-4000-8000-000000000002";
 const category = {
@@ -1259,4 +1265,268 @@ test("sent feedback is dismissible without cancellation and opens only the newly
   await screen.findByRole("header", { name: "Detalhes da solicitação" });
   expect(screen).toHavePathname(`/client/requests/${second}`);
   expect(actionCalls).toHaveLength(0);
+});
+function moderationFake() {
+  const reports: ReportInput[] = [],
+    blocks: (BlockView & { input: BlockInput })[] = [],
+    unblocks: string[] = [];
+  jest
+    .spyOn(ModerationApi.prototype, "report")
+    .mockImplementation(async (input) => {
+      reports.push(clone(input));
+      return {
+        id: randomUUID(),
+        targetType: input.targetType,
+        targetName: "Marina Elétrica",
+        reason: input.reason,
+        status: "OPEN",
+        createdAt: new Date().toISOString(),
+        resolvedAt: null,
+      } satisfies ReportView;
+    });
+  jest
+    .spyOn(ModerationApi.prototype, "block")
+    .mockImplementation(async (input) => {
+      const row = {
+        id: randomUUID(),
+        name: "Marina Elétrica",
+        createdAt: new Date().toISOString(),
+        input: clone(input),
+      };
+      blocks.push(row);
+      return { id: row.id, name: row.name, createdAt: row.createdAt };
+    });
+  jest
+    .spyOn(ModerationApi.prototype, "blocks")
+    .mockImplementation(async () =>
+      blocks
+        .filter((b) => !unblocks.includes(b.id))
+        .map(({ id, name, createdAt }) => ({ id, name, createdAt })),
+    );
+  jest
+    .spyOn(ModerationApi.prototype, "unblock")
+    .mockImplementation(async (id) => {
+      unblocks.push(id);
+      return null;
+    });
+  jest.spyOn(ModerationApi.prototype, "mine").mockImplementation(async () => ({
+    items: reports.map((r, i) => ({
+      id: `r${i}`,
+      targetType: r.targetType,
+      targetName: "Marina Elétrica",
+      reason: r.reason,
+      status: "OPEN" as const,
+      createdAt: new Date().toISOString(),
+      resolvedAt: null,
+    })),
+    total: reports.length,
+    page: 1,
+    pageSize: 20,
+  }));
+  return { reports, blocks, unblocks };
+}
+test("client reports the provider of a request and blocks without leaving the request; reviews are never disputed directly", async () => {
+  const fake = moderationFake();
+  await clientEntry();
+  await openForm();
+  await send();
+  await detail();
+  const id = rows[0].id;
+  expect(screen.getByText("ALGUM PROBLEMA NESTE ATENDIMENTO?")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Contestar avaliação recebida" }),
+  ).toBeNull();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Denunciar participante" }),
+  );
+  await screen.findByRole("header", { name: "Denunciar participante" });
+  // An upheld report is how a rating is contested; the rating itself stays hidden.
+  expect(
+    screen.getByText(
+      /Se ela for confirmada, uma avaliação que essa pessoa tenha feito sobre você neste atendimento deixa de contar na sua reputação\.$/,
+    ),
+  ).toBeTruthy();
+  // Only the client may say the service was not provided.
+  expect(
+    screen.getByRole("radio", { name: "Serviço combinado não foi prestado" }),
+  ).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Enviar denúncia" }),
+  );
+  expect(screen.getByText("Escolha o motivo.")).toBeTruthy();
+  expect(fake.reports).toHaveLength(0);
+  await fireEvent.press(
+    screen.getByRole("radio", { name: "Assédio ou comportamento abusivo" }),
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Enviar denúncia" }),
+  );
+  await screen.findByText(/^Denúncia enviada\./);
+  expect(
+    screen.getByText("Marina Elétrica não fica sabendo quem fez a denúncia."),
+  ).toBeTruthy();
+  expect(fake.reports).toEqual([
+    { targetType: "REQUEST_USER", targetId: id, reason: "HARASSMENT" },
+  ]);
+  await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Bloquear profissional" }),
+  );
+  await screen.findByRole("header", { name: "Bloquear Marina Elétrica?" });
+  expect(
+    screen.getByText("Solicitações já em andamento continuam normalmente."),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Bloquear" }));
+  await screen.findByText("Marina Elétrica foi bloqueado.");
+  expect(fake.blocks.map((b) => b.input)).toEqual([{ requestId: id }]);
+  await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
+  // The open request stays on screen and keeps its normal flow.
+  await screen.findByRole("header", { name: "Detalhes da solicitação" });
+  expect(screen.getByText("Cancelar solicitação")).toBeTruthy();
+  rows[0] = { ...rows[0], status: "COMPLETED" };
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Atualizar solicitação" }),
+  );
+  await screen.findByRole("button", { name: "Denunciar participante" });
+  expect(
+    screen.queryByRole("button", { name: "Contestar avaliação recebida" }),
+  ).toBeNull();
+  // "Outro" still needs a written explanation.
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Denunciar participante" }),
+  );
+  await fireEvent.press(screen.getByRole("radio", { name: "Outro motivo" }));
+  await fireEvent.changeText(
+    screen.getByLabelText("Detalhes da denúncia"),
+    "Não foi isso.",
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Enviar denúncia" }),
+  );
+  expect(
+    screen.getByText("Explique o motivo com pelo menos 20 caracteres."),
+  ).toBeTruthy();
+  expect(fake.reports).toHaveLength(1);
+  await fireEvent.changeText(
+    screen.getByLabelText("Detalhes da denúncia"),
+    "  O serviço entregue foi diferente do combinado.  ",
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Enviar denúncia" }),
+  );
+  await screen.findByText(/^Denúncia enviada\./);
+  expect(fake.reports.at(-1)).toEqual({
+    targetType: "REQUEST_USER",
+    targetId: id,
+    reason: "OTHER",
+    details: "O serviço entregue foi diferente do combinado.",
+  });
+});
+test("the provider side reports and blocks the client, without the client-only reason", async () => {
+  const fake = moderationFake();
+  await clientEntry();
+  await openForm();
+  await send();
+  await switchAccount(true);
+  await detail();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Denunciar participante" }),
+  );
+  await screen.findByRole("header", { name: "Denunciar participante" });
+  expect(
+    screen.queryByRole("radio", { name: "Serviço combinado não foi prestado" }),
+  ).toBeNull();
+  await fireEvent.press(screen.getByRole("radio", { name: "Outro motivo" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Enviar denúncia" }),
+  );
+  expect(
+    screen.getByText("Explique o motivo com pelo menos 20 caracteres."),
+  ).toBeTruthy();
+  expect(fake.reports).toHaveLength(0);
+  await fireEvent.press(
+    screen.getAllByRole("button", { name: "Voltar" }).at(-1)!,
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Bloquear cliente" }),
+  );
+  await screen.findByRole("header", { name: "Bloquear Pessoa Teste?" });
+});
+test("profile reports and blocks a provider from the catalog, then the account lists and undoes the block", async () => {
+  const fake = moderationFake();
+  await clientEntry();
+  if (!screen.queryByRole("button", { name: "Ver perfil de Marina Elétrica" }))
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Eletricista" }),
+    );
+  await fireEvent.press(
+    await screen.findByRole("button", {
+      name: "Ver perfil de Marina Elétrica",
+    }),
+  );
+  await screen.findByRole("header", { name: "Conheça o profissional" });
+  // Signed-in catalog calls carry the session so the API can hide blocks.
+  const http = jest.mocked(MarketplaceHttp.prototype.request);
+  expect(
+    http.mock.calls.find(
+      ([path]) => path === `catalog/providers/${person.id}`,
+    )?.[3],
+  ).toEqual(expect.any(String));
+  expect(screen.getByText("ALGO ERRADO COM ESTE PERFIL?")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Denunciar perfil" }),
+  );
+  await screen.findByRole("header", { name: "Denunciar perfil" });
+  for (const reason of [
+    "Conteúdo ofensivo ou impróprio",
+    "Golpe ou fraude",
+    "Perfil falso ou se passando por outra pessoa",
+    "Outro motivo",
+  ])
+    expect(screen.getByRole("radio", { name: reason })).toBeTruthy();
+  expect(
+    screen.queryByRole("radio", { name: "Assédio ou comportamento abusivo" }),
+  ).toBeNull();
+  await fireEvent.press(screen.getByRole("radio", { name: "Golpe ou fraude" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Enviar denúncia" }),
+  );
+  await screen.findByText(/^Denúncia enviada\./);
+  expect(fake.reports).toEqual([
+    { targetType: "PROVIDER", targetId: person.id, reason: "FRAUD" },
+  ]);
+  await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Bloquear profissional" }),
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Bloquear" }),
+  );
+  await screen.findByText("Marina Elétrica foi bloqueado.");
+  expect(fake.blocks.map((b) => b.input)).toEqual([{ providerId: person.id }]);
+  await fireEvent.press(screen.getByRole("button", { name: "Concluir" }));
+  // Blocking leaves the profile that is no longer available to this account.
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("header", { name: "Conheça o profissional" }),
+    ).toBeNull(),
+  );
+  await testRouter.push("/client/profile");
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Minhas denúncias" }),
+  );
+  await screen.findByText("Recebida");
+  expect(screen.getByText("Golpe ou fraude")).toBeTruthy();
+  await fireEvent.press(
+    screen.getAllByRole("button", { name: "Voltar" }).at(-1)!,
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Contas bloqueadas" }),
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Desbloquear Marina Elétrica" }),
+  );
+  await screen.findByText("Marina Elétrica foi desbloqueado.");
+  expect(fake.unblocks).toEqual([fake.blocks[0].id]);
+  await screen.findByText("Nenhuma conta bloqueada");
 });

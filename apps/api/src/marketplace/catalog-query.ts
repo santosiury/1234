@@ -5,7 +5,10 @@ import type { ParsedCatalogQuery } from "./validation";
 export function literalPattern(value: string) {
   return `%${value.replace(/~/g, "~~").replace(/[%_\[]/g, "~$&")}%`;
 }
-export function catalogWhere(query: ParsedCatalogQuery): Prisma.Sql {
+export function catalogWhere(
+  query: ParsedCatalogQuery,
+  viewerId?: string,
+): Prisma.Sql {
   const conditions = [
     Prisma.sql`p.[isActive] = 1 AND u.[isActive] = 1`,
     Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1)`,
@@ -25,6 +28,11 @@ export function catalogWhere(query: ParsedCatalogQuery): Prisma.Sql {
       Prisma.sql`(p.[professionalName] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1 ${category} AND (s.[title] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR c.[name] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~')))`,
     );
   }
+  // Blocks hide the pair from each other, whoever blocked.
+  if (viewerId)
+    conditions.push(
+      Prisma.sql`NOT EXISTS (SELECT 1 FROM [dbo].[UserBlock] b WHERE b.[removedAt] IS NULL AND ((b.[blockerId] = ${viewerId} AND b.[blockedId] = p.[userId]) OR (b.[blockerId] = p.[userId] AND b.[blockedId] = ${viewerId})))`,
+    );
   const area = [Prisma.sql`a.[providerId] = p.[id] AND a.[isActive] = 1`];
   if (query.city)
     area.push(

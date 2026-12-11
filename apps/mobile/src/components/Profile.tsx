@@ -1,6 +1,7 @@
 import { ClientReputation } from "../reviews/ClientReputation";
 import { ContactEditor } from "../contact/ContactForm";
 import { HomeCityCard } from "../location/HomeCity";
+import { SafetyCard } from "../moderation/components";
 import { VerificationSummary } from "../auth/IdentityScreens";
 import { useProfessionalEntry } from "../marketplace/provider/navigation";
 import { useSession } from "../auth/session";
@@ -148,6 +149,9 @@ export function Profile({
           />
           <VerificationSummary
             key={`${state.user.id}:${state.entryRevision ?? 0}:${contactRevision}`}
+          />
+          <SafetyCard
+            key={`safety:${state.user.id}:${state.entryRevision ?? 0}`}
           />
           <PrimaryButton
             secondary

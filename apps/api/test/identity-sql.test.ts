@@ -8,7 +8,9 @@ test("identity migration preserves all fifteen historical models and adds only t
       "prisma/history/phase26.prisma.snapshot",
       "utf8",
     ),
-    current = await readFile("prisma/schema.prisma", "utf8"),
+    // Identity is validated against the schema as it was right after it
+    // (phase 2.9); later phases only add models, checked by their own contracts.
+    current = await readFile("prisma/history/phase29.prisma.snapshot", "utf8"),
     sql = await readFile(
       "prisma/migrations/20261129000000_identity_access/migration.sql",
       "utf8",

@@ -188,10 +188,13 @@ export class MemoryMarketplaceRepository extends MarketplaceRepository {
       );
     return cityAreas(group)[0];
   }
-  publicRows() {
+  /** Optional block lookup shared with the memory moderation repository. */
+  isBlocked: (a: string, b: string) => boolean = () => false;
+  publicRows(viewerId?: string) {
     return [...this.profiles.entries()]
       .filter(
         ([userId, p]) =>
+          (!viewerId || !this.isBlocked(viewerId, userId)) &&
           p.isActive &&
           [...this.auth.users.values()].some(
             (u) => u.user.id === userId && u.active,
@@ -207,11 +210,11 @@ export class MemoryMarketplaceRepository extends MarketplaceRepository {
         areas: cityAreas(p.areas).filter((a) => a.isActive),
       }));
   }
-  async detail(id: string) {
-    return this.publicRows().find((p) => p.id === id) ?? null;
+  async detail(id: string, viewerId?: string) {
+    return this.publicRows(viewerId).find((p) => p.id === id) ?? null;
   }
-  async list(q: ParsedCatalogQuery) {
-    const rows = this.publicRows()
+  async list(q: ParsedCatalogQuery, viewerId?: string) {
+    const rows = this.publicRows(viewerId)
       .filter(
         (p) =>
           (!q.q ||
