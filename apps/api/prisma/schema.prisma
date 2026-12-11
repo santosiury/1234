@@ -16,6 +16,12 @@ model User {
   reportEvents ReportEvent[]
   blocksMade UserBlock[] @relation("BlockBlocker")
   blocksReceived UserBlock[] @relation("BlockBlocked")
+  sanctions AccountSanction[] @relation("SanctionUser")
+  sanctionsIssued AccountSanction[] @relation("SanctionActor")
+  sanctionsLifted AccountSanction[] @relation("SanctionLiftedBy")
+  sanctionAppeals SanctionAppeal[] @relation("AppealUser")
+  appealsDecided SanctionAppeal[] @relation("AppealDecidedBy")
+  contentRemovals ProfileContentRemoval[]
   adminAuditEntries AdminAuditLog[]
   identityChallenges IdentityChallenge[]
   contactVerifications ContactVerification[]
@@ -68,6 +74,7 @@ model ProviderProfile {
   serviceAreas     ProviderServiceArea[]
   requests         ServiceRequest[]
   reviews ServiceReview[]
+  contentRemovals ProfileContentRemoval[]
 
   @@index([isActive, createdAt])
 }
@@ -154,6 +161,7 @@ model RefreshToken {
 }
 
 model ServiceRequest {
+  reviewExclusions ReviewExclusion[]
   reviewWindow ReviewWindow?
   participantReviews ParticipantReview[]
   review ServiceReview?
@@ -364,6 +372,9 @@ model Report {
   reporter           User          @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   subject            User          @relation("ReportSubject", fields: [subjectUserId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   events             ReportEvent[]
+  sanctions          AccountSanction[]
+  reviewExclusions   ReviewExclusion[]
+  contentRemovals    ProfileContentRemoval[]
 
   @@index([status, createdAt])
   @@index([reporterId, createdAt])
@@ -402,4 +413,88 @@ model UserBlock {
 
   @@index([blockerId, removedAt])
   @@index([blockedId, removedAt])
+}
+
+/// Phase 3.0 B4: warning or suspension applied by an administrator. Never
+/// deleted; acknowledgement and lifting are set once (triggers). A suspension
+/// also sets User.isActive = 0 so every existing gate (login, sessions, search,
+/// requests) applies at once; lifting it restores the account. endsAt NULL on a
+/// suspension means indefinite. reasonCode is shown to the user; note is internal.
+model AccountSanction {
+  id             String          @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  userId         String          @db.UniqueIdentifier
+  kind           String          @db.NVarChar(12)
+  reasonCode     String          @db.NVarChar(24)
+  note           String          @db.NVarChar(1000)
+  reportId       String?         @db.UniqueIdentifier
+  actorId        String          @db.UniqueIdentifier
+  createdAt      DateTime        @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  endsAt         DateTime?       @db.DateTime2
+  acknowledgedAt DateTime?       @db.DateTime2
+  liftedAt       DateTime?       @db.DateTime2
+  liftedById     String?         @db.UniqueIdentifier
+  liftNote       String?         @db.NVarChar(1000)
+  user           User            @relation("SanctionUser", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  actor          User            @relation("SanctionActor", fields: [actorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  liftedBy       User?           @relation("SanctionLiftedBy", fields: [liftedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  report         Report?         @relation(fields: [reportId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  appeal         SanctionAppeal?
+
+  @@index([userId, kind, liftedAt])
+  @@index([reportId])
+}
+
+/// One review request per suspension, written by the suspended account.
+/// Decided once by an administrator (trigger); accepting it lifts the sanction.
+model SanctionAppeal {
+  id           String          @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  sanctionId   String          @unique @db.UniqueIdentifier
+  userId       String          @db.UniqueIdentifier
+  message      String          @db.NVarChar(1000)
+  status       String          @default("OPEN") @db.NVarChar(12)
+  createdAt    DateTime        @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  decidedAt    DateTime?       @db.DateTime2
+  decidedById  String?         @db.UniqueIdentifier
+  decisionNote String?         @db.NVarChar(1000)
+  sanction     AccountSanction @relation(fields: [sanctionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user         User            @relation("AppealUser", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  decidedBy    User?           @relation("AppealDecidedBy", fields: [decidedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([status, createdAt])
+  @@index([userId])
+}
+
+/// An upheld report about a request drops the reported party's rating of the
+/// reporter in that request from reputation, whether it was written before or
+/// after the decision. The rating itself is never shown. Append-only.
+model ReviewExclusion {
+  id        String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  requestId String         @db.UniqueIdentifier
+  direction String         @db.NVarChar(24)
+  reportId  String         @db.UniqueIdentifier
+  createdAt DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  request   ServiceRequest @relation(fields: [requestId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  report    Report         @relation(fields: [reportId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([requestId, direction])
+  @@index([reportId])
+}
+
+/// Moderation removed a provider's public text. The previous value is kept
+/// here (never deleted, append-only) before the profile field is cleared.
+model ProfileContentRemoval {
+  id                String          @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  providerProfileId String          @db.UniqueIdentifier
+  field             String          @db.NVarChar(16)
+  previousValue     String          @db.NVarChar(1000)
+  reportId          String?         @db.UniqueIdentifier
+  actorId           String          @db.UniqueIdentifier
+  note              String          @db.NVarChar(1000)
+  createdAt         DateTime        @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  providerProfile   ProviderProfile @relation(fields: [providerProfileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  report            Report?         @relation(fields: [reportId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  actor             User            @relation(fields: [actorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([providerProfileId, createdAt])
+  @@index([reportId])
 }

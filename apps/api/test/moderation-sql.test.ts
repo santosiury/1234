@@ -9,7 +9,10 @@ test("reports/blocks migration only adds three protected tables after the admin 
       "prisma/history/phase30-admin.prisma.snapshot",
       "utf8",
     ),
-    current = await readFile("prisma/schema.prisma", "utf8"),
+    current = await readFile(
+      "prisma/history/phase30-moderation.prisma.snapshot",
+      "utf8",
+    ),
     sql = await readFile(MIGRATION, "utf8");
   await validateModerationMigration(previous, current, sql);
   for (const changed of [

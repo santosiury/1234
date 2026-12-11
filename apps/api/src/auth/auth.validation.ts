@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  APPEAL_MESSAGE_MAX,
+  APPEAL_MESSAGE_MIN,
   municipalityById,
   normalizeBrazilMobile,
   normalizeAccountEmail,
@@ -73,6 +75,19 @@ export const registerSchema = z
   );
 export const loginSchema = z
   .object({ email: emailSchema, password: z.string().min(1).max(128) })
+  .strict();
+export const appealSchema = z
+  .object({
+    appealToken: z
+      .string()
+      .min(20)
+      .max(2048)
+      .regex(/^[A-Za-z0-9._-]+$/),
+    message: z
+      .string()
+      .transform((v) => v.normalize("NFC").trim())
+      .pipe(z.string().min(APPEAL_MESSAGE_MIN).max(APPEAL_MESSAGE_MAX)),
+  })
   .strict();
 export const refreshSchema = z
   .object({ refreshToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })

@@ -16,6 +16,6 @@ import { PrismaAdminRepository } from "./prisma-admin.repository";
     { provide: AdminRepository, useClass: PrismaAdminRepository },
   ],
   controllers: [AdminController],
-  exports: [AdminService, AdminGuard],
+  exports: [AdminService, AdminGuard, AdminRateGuard],
 })
 export class AdminModule {}

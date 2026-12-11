@@ -2,6 +2,8 @@ import {
   REPORT_REASONS,
   REPORT_STATUSES,
   REPORT_TARGETS,
+  SANCTION_REASONS,
+  type AccountNotice,
   type BlockInput,
   type BlockView,
   type ReportInput,
@@ -24,6 +26,14 @@ function report(v: unknown): v is ReportView {
     (REPORT_TARGETS as readonly unknown[]).includes(v.targetType) &&
     (REPORT_REASONS as readonly unknown[]).includes(v.reason) &&
     (REPORT_STATUSES as readonly unknown[]).includes(v.status)
+  );
+}
+function notice(v: unknown): v is AccountNotice {
+  return (
+    record(v) &&
+    text(v.id) &&
+    text(v.createdAt) &&
+    (SANCTION_REASONS as readonly unknown[]).includes(v.reason)
   );
 }
 function block(v: unknown): v is BlockView {
@@ -94,6 +104,21 @@ export class ModerationApi {
   }
   block(input: BlockInput) {
     return this.call("blocks", block, "POST", input);
+  }
+  /** Warnings the account has not seen yet. */
+  notices() {
+    return this.call(
+      "notices",
+      (v): v is AccountNotice[] => Array.isArray(v) && v.every(notice),
+    );
+  }
+  acknowledge(id: string) {
+    return this.call(
+      `notices/${encodeURIComponent(id)}/ack`,
+      (v): v is undefined | null => v === undefined || v === null,
+      "POST",
+      {},
+    );
   }
   unblock(id: string) {
     return this.call(

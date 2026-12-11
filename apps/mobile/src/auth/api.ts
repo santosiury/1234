@@ -10,6 +10,8 @@ export class AuthFailure extends Error {
     public readonly code: string,
     message: string,
     public readonly retryAfterSeconds?: number,
+    /** Structured data the API sends with some errors (e.g. a suspension). */
+    public readonly details?: unknown,
   ) {
     super(message);
   }
@@ -31,6 +33,12 @@ const messages: Record<string, string> = {
   IDENTITY_PROOF_INVALID:
     "Código inválido, expirado ou indisponível. Solicite outro código.",
   IDENTITY_COOLDOWN: "Aguarde um minuto antes de solicitar outro código.",
+  ACCOUNT_SUSPENDED: "Sua conta está suspensa.",
+  APPEAL_EXPIRED:
+    "O prazo para enviar o pedido expirou. Entre novamente para pedir a revisão.",
+  APPEAL_EXISTS: "Você já pediu a revisão desta suspensão.",
+  APPEAL_UNAVAILABLE:
+    "Esta suspensão não está mais em vigor. Tente entrar novamente.",
 };
 function isUser(value: unknown): value is AuthUser {
   if (!value || typeof value !== "object") return false;
@@ -164,6 +172,9 @@ export class AuthApi implements AuthTransport {
             ? retry
             : undefined;
         })(),
+        data && typeof data === "object" && "details" in data
+          ? data.details
+          : undefined,
       );
     }
     return data;
@@ -176,6 +187,10 @@ export class AuthApi implements AuthTransport {
   }
   async refresh(refreshToken: string) {
     return tokens(await this.request("refresh", { refreshToken }));
+  }
+  /** Review request of a suspension; the token comes from the login answer. */
+  async appeal(appealToken: string, message: string) {
+    await this.request("suspension/appeal", { appealToken, message });
   }
   async logout(refreshToken: string) {
     await this.request("logout", { refreshToken });

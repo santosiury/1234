@@ -19,6 +19,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ProviderUxProvider } from "../src/marketplace/provider/feedback";
 import { ModeProvider } from "../src/mode";
 import { theme } from "../src/theme";
+import { WarningNoticeHost } from "../src/moderation/suspension";
 
 // Called at module scope so the native launch screen cannot disappear too early.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -43,6 +44,7 @@ export default function Layout() {
                 <RequestUpdatesProvider>
                   <SessionGate fontsReady={fontsReady}>
                     <RequestNoticeHost />
+                    <WarningNoticeHost />
                     <StatusBar style="dark" />
                     <Stack
                       screenOptions={{

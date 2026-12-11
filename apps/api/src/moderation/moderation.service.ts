@@ -7,6 +7,7 @@ import {
 } from "@omini/shared";
 import { ApiError } from "../api-error";
 import { ModerationRepository } from "./moderation.repository";
+import { SanctionsRepository } from "../sanctions/sanctions.repository";
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 // One message for "does not exist" and "not yours": never confirms existence.
 const unavailable = () =>
@@ -16,6 +17,8 @@ export class ModerationService {
   constructor(
     @Inject(ModerationRepository)
     private readonly repository: ModerationRepository,
+    @Inject(SanctionsRepository)
+    private readonly sanctions: SanctionsRepository,
   ) {}
   private async run<T>(operation: () => Promise<T>) {
     try {
@@ -133,6 +136,16 @@ export class ModerationService {
   unblock(userId: string, blockId: string) {
     return this.run(async () => {
       if (!(await this.repository.unblock(userId, blockId)))
+        throw unavailable();
+    });
+  }
+  /** Warnings not yet acknowledged; the app shows them once. */
+  notices(userId: string) {
+    return this.run(() => this.sanctions.notices(userId));
+  }
+  acknowledge(userId: string, sanctionId: string) {
+    return this.run(async () => {
+      if (!(await this.sanctions.acknowledge(userId, sanctionId)))
         throw unavailable();
     });
   }

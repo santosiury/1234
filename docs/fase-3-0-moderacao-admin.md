@@ -142,7 +142,7 @@ B1 → B2 e B3 → B7 → B4 → B6 → B5. Cada bloco termina com testes, revis
 
 1. E-mail ou canal de suporte publicado (depende do domínio).
 2. Prazo de atendimento das denúncias (proposta: até 72 horas).
-3. Durações padrão de suspensão (proposta: 7 dias, 30 dias ou indefinida).
+3. ~~Durações padrão de suspensão~~ — decidido em 2026-12-10: 7 dias, 30 dias ou indefinida.
 4. Lista inicial de termos do filtro de conteúdo.
 
 ## B1 — Entregue em código (2026-12-09), ainda não aplicado no banco
@@ -229,6 +229,44 @@ B1 → B2 e B3 → B7 → B4 → B6 → B5. Cada bloco termina com testes, revis
 - **Código de recusa:** a criação de solicitação recusada por bloqueio usa `PROVIDER_UNAVAILABLE` ("Não é possível enviar uma solicitação para este profissional."), separado do `CONTACT_UNAVAILABLE` do contato.
 - **Teste no aparelho:** só funciona com a API nova, que por sua vez exige as migrations do B1 e do B2/B3 e as permissões aplicadas na homologação.
 
+## B4 — Entregue em código (2026-12-10), aplicado e homologado (2026-12-11)
+
+**Decisões do responsável (2026-12-10):**
+
+- suspensão de 7 dias, 30 dias ou indefinida;
+- solicitações abertas de uma conta suspensa continuam; a outra parte pode cancelar;
+- advertência existe e aparece como aviso no app.
+
+**Banco (migration `20261212000000_sanctions`):**
+
+- `AccountSanction` (advertência ou suspensão, motivo, nota interna de 20+ caracteres, denúncia de origem opcional, fim opcional, ciência, levantamento). Uma só suspensão em vigor por conta (índice único filtrado). Nunca é apagada; os campos de origem não mudam e ciência/levantamento só são gravados uma vez (gatilhos).
+- `SanctionAppeal`: um pedido de revisão por sanção, decidido uma vez.
+- `ReviewExclusion`: avaliação de um atendimento (por direção) que deixou de contar; só inserção.
+- `ProfileContentRemoval`: texto "Sobre" removido, com o valor anterior guardado; só inserção.
+- Permissões em `docs/sql/sanctions-runtime-permissions.sql`: o `omini_app` só altera as colunas de status/decisão e nunca apaga.
+
+**API:**
+
+- Rotas admin (`/api/admin/...`, exigem concessão de admin): fila de denúncias, caso completo (registra visualização), assumir, decidir; busca de conta por id ou e-mail; sanção direta; levantar sanção; fila e decisão de pedidos de revisão. Ninguém modera a si mesmo; cada ação grava auditoria na mesma transação.
+- **Decisão procedente** pode, de uma vez: aplicar advertência ou suspensão, remover o "Sobre" do prestador e, se a denúncia for de participante, tirar da reputação de quem denunciou a avaliação que o denunciado fez naquele atendimento. Se algo não puder ser feito (já suspensa, "Sobre" vazio), nada é gravado.
+- **Suspensão:** conta inativa (some da busca e de tudo que já filtra contas ativas), sessões revogadas na hora. Ao fim do prazo, é levantada no próximo login.
+- **Login de conta suspensa:** só com a senha certa responde 403 `ACCOUNT_SUSPENDED` com motivo, início, fim (ou indefinida), situação do pedido de revisão e um token de 15 minutos só para pedir revisão. Senha errada continua 401 genérico.
+- **Pedido de revisão:** `POST /api/auth/suspension/appeal`, uma vez por sanção, mensagem de 20 a 1000 caracteres. Revisão aceita levanta a suspensão.
+- **Advertência:** `GET /api/notices` lista as não vistas; `POST /api/notices/:id/ack` registra a ciência.
+- Quem denunciou só vê Procedente/Improcedente. A nota interna nunca vai para o usuário.
+- **Avaliação excluída e o grupo de divulgação:** a exclusão vale na hora. Se a nota já tinha sido divulgada dentro de um grupo, a proteção existente retira o grupo inteiro da média em vez de recalcular só sem ela, para não revelar a nota (troca aceita: a média pode cair de amostra até a próxima divulgação).
+
+**App:**
+
+- Login de conta suspensa abre a tela "Conta suspensa": motivo, até quando (ou "sem data para terminar"), o aviso sobre as solicitações abertas e o formulário "Pedir revisão" (ou a situação do pedido já feito).
+- Advertência não vista aparece em tela cheia ao abrir o app (e ao voltar para ele), com o motivo e o botão "Entendi".
+
+**Testes:** API 376 (inclui `sanctions-http`, `sanctions-sql` e `prisma-transaction-guard`), app 324, typecheck e lint ok, `check:migrations` ok.
+
+**Estabilidade (2026-12-10):** a API de homologação caiu sozinha com `EREQINPROG` ("Can't rollback transaction. There is a request in progress"). Causa reproduzida sem banco: quando uma transação interativa passa do tempo limite, o Prisma 6.19 a desfaz por um timer sem `await`; o `@prisma/adapter-mssql` chama o driver enquanto uma consulta dela ainda roda; o `mssql` recusa e a rejeição não tratada encerra o processo. Correção em `src/persistence/prisma.factory.ts`, sem mexer em dependências: o adaptador é envolvido para que desfazer/confirmar espere a consulta em andamento (no máximo o `requestTimeout` de 5 s), e toda transação passa a ter `maxWait` 5 s e `timeout` 15 s, acima do limite de uma consulta. Teste `prisma-transaction-guard` (adaptador e driver reais, sem conexão).
+
+**Situação:** aplicado e homologado em 2026-12-11 (ver Homologação). As rotas admin só serão usadas de fato com o painel (B6); a decisão de denúncia (procedente/improcedente, remoção do "Sobre", exclusão de avaliação) foi coberta pelos testes, não pelo aparelho.
+
 ## Homologação (2026-12-10, OMINI_TEST 127.0.0.1:15433, com autorização a cada passo)
 
 - Migrations `20261210000000_admin_foundation` e `20261211000000_reports_blocks` aplicadas pelo executor controlado; conferidos 5 tabelas, 7 gatilhos ativos e 3 índices únicos filtrados.
@@ -237,3 +275,9 @@ B1 → B2 e B3 → B7 → B4 → B6 → B5. Cada bloco termina com testes, revis
 - API religada de novo após retirar a contestação de avaliação (recusa `REQUEST_REVIEW`).
 - **Teste no aparelho aprovado pelo responsável:** denunciar perfil (e aviso de denúncia repetida), bloquear prestador (some da busca, nova solicitação recusada), denunciar participante com o aviso sobre a avaliação, sem botão de contestação, e Minha conta → Segurança (bloqueados com desbloqueio, minhas denúncias).
 - Pendente: concessão de admin (quando houver o painel, B6).
+- Migration `20261212000000_sanctions` aplicada pelo executor controlado; conferidos (consulta somente leitura) 4 tabelas, 6 gatilhos ativos, o índice único filtrado da suspensão em vigor e 13 restrições CHECK; registro da migration concluído, sem rollback.
+- Permissões `sanctions-runtime-permissions.sql` aplicadas com `sqlcmd -E` (pelo PowerShell); conferidas (consulta somente leitura) as entradas do `omini_app` em Report, AccountSanction, SanctionAppeal, ReviewExclusion e ProfileContentRemoval: só INSERT/SELECT e UPDATE nas colunas de status/decisão, DELETE negado em todas, UPDATE negado nas colunas de origem e nas tabelas só de inclusão.
+- API religada com o B4 e a correção `EREQINPROG` (65 rotas; `/api/notices` e `/api/admin/reports` sem sessão respondem 401).
+- **2026-12-11:** conta de administrador de teste criada pelo cadastro da API e promovida com `admin-grant.sql` (1 administrador ativo); rotas admin passaram a responder 200 para ela.
+- **Teste no aparelho aprovado pelo responsável (2026-12-11), sanções aplicadas por chamada direta à API admin:** advertência (aviso "Advertência da equipe Omini" ao voltar para o app, "Entendi" registrou a ciência e o aviso não voltou); suspensão de 7 dias (sessão encerrada, login com a senha certa abriu "Conta suspensa" com término e motivo, pedido de revisão enviado pelo app); pedido aceito pela API levantou a suspensão e a conta voltou a entrar normalmente.
+- Observação: o limite de 5 logins por e-mail a cada 15 minutos também vale para a conta de administrador; a ferramenta de teste passou a reaproveitar a sessão (refresh) em vez de entrar a cada chamada.

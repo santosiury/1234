@@ -7,11 +7,14 @@ import type {
   AuthUser,
   ExperienceMode,
   RegisterInput,
+  SuspensionNotice,
 } from "@omini/shared";
 import { municipalityById } from "@omini/shared";
 import { ApiError } from "../api-error";
 import { AuthRepository, SessionRecord } from "./auth.repository";
 import { PasswordService } from "./password.service";
+import { SanctionsRepository } from "../sanctions/sanctions.repository";
+const APPEAL_AUDIENCE = "omini-suspension-appeal";
 export const tokenHash = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 export const expired = () =>
@@ -23,6 +26,8 @@ export class AuthService {
     @Inject(PasswordService) private readonly passwords: PasswordService,
     @Inject(JwtService) private readonly jwt: JwtService,
     @Inject(ConfigService) private readonly config: ConfigService,
+    @Inject(SanctionsRepository)
+    private readonly sanctions: SanctionsRepository,
   ) {}
   private async database<T>(operation: () => Promise<T>): Promise<T> {
     try {
@@ -50,12 +55,19 @@ export class AuthService {
     );
     const verifiedHash = credential?.passwordHash;
     const valid = await this.passwords.verify(verifiedHash, password);
-    if (!valid || !credential?.active)
-      throw new ApiError(
-        401,
-        "INVALID_CREDENTIALS",
-        "E-mail ou senha inválidos.",
+    const invalid = () =>
+      new ApiError(401, "INVALID_CREDENTIALS", "E-mail ou senha inválidos.");
+    if (!valid || !credential) throw invalid();
+    if (!credential.active) {
+      // Only after a correct password: a suspended account learns why and how
+      // long; anything else stays the generic answer (no account enumeration).
+      const suspension = await this.database(() =>
+        this.sanctions.suspension(credential.user.id),
       );
+      if (!suspension) throw invalid();
+      if (suspension !== "LIFTED")
+        throw await this.suspended(credential.user.id, suspension);
+    }
     const token = randomBytes(32).toString("base64url");
     const session = await this.database(() =>
       this.repository.createSession(
@@ -67,6 +79,84 @@ export class AuthService {
     );
     if (!session) throw expired();
     return this.tokens(session, token);
+  }
+  private async suspended(
+    userId: string,
+    s: Exclude<
+      Awaited<ReturnType<SanctionsRepository["suspension"]>>,
+      "LIFTED" | null
+    >,
+  ) {
+    const details: SuspensionNotice = {
+      reason: s.reason,
+      createdAt: s.createdAt.toISOString(),
+      endsAt: s.endsAt?.toISOString() ?? null,
+      appeal: s.appeal
+        ? {
+            status: s.appeal.status,
+            createdAt: s.appeal.createdAt.toISOString(),
+          }
+        : null,
+      // Short-lived and single-purpose: cannot be used as an access token.
+      appealToken: s.appeal
+        ? null
+        : await this.jwt.signAsync(
+            { sub: userId, sanction: s.id },
+            {
+              secret: this.config.getOrThrow<string>("JWT_ACCESS_SECRET"),
+              algorithm: "HS256",
+              issuer: "omini-api",
+              audience: APPEAL_AUDIENCE,
+              expiresIn: "15m",
+            },
+          ),
+    };
+    return new ApiError(
+      403,
+      "ACCOUNT_SUSPENDED",
+      s.endsAt
+        ? "Sua conta está suspensa temporariamente."
+        : "Sua conta está suspensa.",
+    ).withDetails(details as unknown as Record<string, unknown>);
+  }
+  /** Review request of a suspension, authorised by the token from the login answer. */
+  async appeal(appealToken: string, message: string) {
+    let payload: { sub: string; sanction: string };
+    try {
+      payload = await this.jwt.verifyAsync(appealToken, {
+        secret: this.config.getOrThrow<string>("JWT_ACCESS_SECRET"),
+        algorithms: ["HS256"],
+        issuer: "omini-api",
+        audience: APPEAL_AUDIENCE,
+      });
+      if (
+        typeof payload.sub !== "string" ||
+        typeof payload.sanction !== "string"
+      )
+        throw Error();
+    } catch {
+      throw new ApiError(
+        401,
+        "APPEAL_EXPIRED",
+        "O prazo para enviar o pedido expirou. Entre novamente para pedir a revisão.",
+      );
+    }
+    const result = await this.database(() =>
+      this.sanctions.appeal(payload.sub, payload.sanction, message),
+    );
+    if (result === "EXISTS")
+      throw new ApiError(
+        409,
+        "APPEAL_EXISTS",
+        "Você já pediu a revisão desta suspensão.",
+      );
+    if (result === "UNAVAILABLE")
+      throw new ApiError(
+        409,
+        "APPEAL_UNAVAILABLE",
+        "Esta suspensão não está mais em vigor. Tente entrar novamente.",
+      );
+    return { status: "OPEN" as const };
   }
   private async tokens(
     session: SessionRecord,

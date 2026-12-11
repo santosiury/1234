@@ -20,6 +20,7 @@ import { AuthService } from "./auth.service";
 import { AccessGuard, CurrentUser } from "./auth.guard";
 import { AuthRateGuard } from "./auth-rate.guard";
 import {
+  appealSchema,
   loginSchema,
   parseInput,
   refreshSchema,
@@ -117,6 +118,29 @@ export class AuthController {
   login(@Body() body: unknown) {
     const input = parseInput(loginSchema, body);
     return this.auth.login(input.email, input.password);
+  }
+  @ApiOperation({
+    summary: "Pedido de revisão de uma suspensão",
+    description:
+      "Usa o appealToken devolvido junto com 403 ACCOUNT_SUSPENDED no login (vale 15 minutos e só serve para isto). Um pedido por suspensão.",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["appealToken", "message"],
+      additionalProperties: false,
+      properties: {
+        appealToken: { type: "string", writeOnly: true },
+        message: { type: "string", minLength: 20, maxLength: 1000 },
+      },
+    },
+  })
+  @Post("suspension/appeal")
+  @HttpCode(201)
+  @Header("Cache-Control", "no-store")
+  appeal(@Body() body: unknown) {
+    const input = parseInput(appealSchema, body);
+    return this.auth.appeal(input.appealToken, input.message);
   }
   @ApiBody({
     schema: {

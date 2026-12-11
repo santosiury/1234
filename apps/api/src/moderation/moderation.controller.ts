@@ -101,6 +101,23 @@ export class ModerationController {
   block(@CurrentUser() user: AuthUser, @Body() body: unknown) {
     return this.service.block(user.id, parseInput(blockSchema, body));
   }
+  @Get("notices")
+  @Header("Cache-Control", "no-store")
+  @ApiOperation({
+    summary: "Advertências ainda não vistas pela conta",
+    description:
+      "Mostra o motivo público de cada advertência. A nota interna da moderação nunca é devolvida.",
+  })
+  notices(@CurrentUser() user: AuthUser) {
+    return this.service.notices(user.id);
+  }
+  @Post("notices/:id/ack")
+  @HttpCode(204)
+  @Header("Cache-Control", "no-store")
+  @ApiOperation({ summary: "Marcar uma advertência como vista" })
+  acknowledge(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.service.acknowledge(user.id, parseInput(blockIdSchema, id));
+  }
   @Delete("blocks/:id")
   @HttpCode(204)
   @Header("Cache-Control", "no-store")

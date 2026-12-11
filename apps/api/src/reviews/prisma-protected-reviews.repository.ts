@@ -17,13 +17,19 @@ const options = {
   maxWait: 5000,
   timeout: 15000,
 };
-/** The same canonical, confirmed-completion set is used for batching and reputation. */
+/**
+ * The same canonical, confirmed-completion set is used for batching and reputation.
+ * Ratings excluded by an upheld request report (B4) never join a new cohort; if one
+ * already did, the existing guard below withdraws that whole cohort instead of
+ * re-publishing the remainder, so the excluded rating is never revealed.
+ */
 export function validParticipantReviews(subject?: ReviewSubject) {
   return Prisma.sql`FROM [dbo].[ParticipantReview] v JOIN [dbo].[ServiceRequest] r ON r.[id]=v.[requestId]
     WHERE 1=1 ${subject ? Prisma.sql`AND v.[subjectUserId]=${subject.subjectUserId} AND v.[direction]=${subject.direction}` : Prisma.empty}
     AND v.[authorUserId]<>v.[subjectUserId] AND v.[rating] BETWEEN 1 AND 5
     AND ((v.[direction]=N'CLIENT_TO_PROVIDER' AND v.[authorUserId]=r.[clientUserId] AND v.[subjectUserId]=r.[providerUserId])
       OR (v.[direction]=N'PROVIDER_TO_CLIENT' AND v.[authorUserId]=r.[providerUserId] AND v.[subjectUserId]=r.[clientUserId]))
+    AND NOT EXISTS (SELECT 1 FROM [dbo].[ReviewExclusion] x WHERE x.[requestId]=v.[requestId] AND x.[direction]=v.[direction])
     AND r.[status]=N'COMPLETED' AND r.[completedAt] IS NOT NULL
     AND EXISTS (SELECT 1 FROM [dbo].[ServiceRequestEvent] e WHERE e.[requestId]=r.[id] AND e.[actorUserId]=r.[clientUserId]
       AND e.[action]=N'confirm-completion' AND e.[previousStatus]=N'AWAITING_CONFIRMATION' AND e.[newStatus]=N'COMPLETED'

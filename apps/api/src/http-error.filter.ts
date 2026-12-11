@@ -42,6 +42,9 @@ export class HttpErrorFilter implements ExceptionFilter {
         error instanceof ApiError
           ? error.message
           : (safeMessages[status] ?? "Erro interno do servidor."),
+      ...(error instanceof ApiError && error.details
+        ? { details: error.details }
+        : {}),
       timestamp: new Date().toISOString(),
     });
   }

@@ -10,6 +10,7 @@ import {
   PrismaAuthRepository,
   publicUser,
 } from "../src/auth/prisma-auth.repository";
+import { SanctionsRepository } from "../src/sanctions/sanctions.repository";
 import { AuthService } from "../src/auth/auth.service";
 import { PasswordService } from "../src/auth/password.service";
 import { identityFixture, registration } from "./support/identity-fixture";
@@ -228,6 +229,8 @@ test("login verified before a reset cannot create a surviving session after the 
     passwords,
     new JwtService(),
     new ConfigService({ JWT_ACCESS_SECRET: "fixture-only-".repeat(6) }),
+    // Active account: the suspension lookup is never reached.
+    { suspension: async () => null } as unknown as SanctionsRepository,
   );
   const login = auth.login(registration.email, registration.password);
   await began;

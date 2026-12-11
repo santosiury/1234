@@ -14,6 +14,8 @@ import { requestIntent, requestAuthReturn } from "../requests/intent";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { AuthApi, AuthFailure } from "./api";
 import { useSession } from "./session";
+import type { SuspensionNotice } from "@omini/shared";
+import { SuspendedNotice, suspensionOf } from "../moderation/suspension";
 import {
   Header,
   PrimaryButton,
@@ -56,6 +58,7 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [created, setCreated] = useState(false);
+  const [suspension, setSuspension] = useState<SuspensionNotice | null>(null);
   async function submit() {
     if (locked.current) return;
     const normalized = normalizeAccountEmail(email);
@@ -134,7 +137,11 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
         if (alive.current) setPassword("");
       }
     } catch (error) {
-      if (alive.current)
+      const suspended = suspensionOf(error);
+      if (alive.current && suspended) {
+        setPassword("");
+        setSuspension(suspended);
+      } else if (alive.current)
         setMessage(
           error instanceof AuthFailure
             ? error.message
@@ -190,6 +197,16 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
               : "/account")
         }
       />
+    );
+  if (suspension)
+    return (
+      <ScreenContainer>
+        <Header title="Conta suspensa" back />
+        <SuspendedNotice
+          notice={suspension}
+          onBack={() => setSuspension(null)}
+        />
+      </ScreenContainer>
     );
   return (
     <ScreenContainer>

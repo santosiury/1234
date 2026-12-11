@@ -18,6 +18,8 @@ import {
   PrismaRecoveryOutboxRepository,
 } from "./identity-recovery.repository";
 import { IdentityRecoveryQueue } from "./identity-recovery.queue";
+import { SanctionsRepository } from "../sanctions/sanctions.repository";
+import { PrismaSanctionsRepository } from "../sanctions/prisma-sanctions.repository";
 @Module({
   imports: [PersistenceModule, JwtModule.register({})],
   providers: [
@@ -35,8 +37,9 @@ import { IdentityRecoveryQueue } from "./identity-recovery.queue";
     { provide: IdentityRepository, useClass: PrismaIdentityRepository },
     { provide: IdentityDelivery, useClass: HttpsIdentityDelivery },
     { provide: AuthRepository, useClass: PrismaAuthRepository },
+    { provide: SanctionsRepository, useClass: PrismaSanctionsRepository },
   ],
   controllers: [AuthController, IdentityController],
-  exports: [AuthService, AccessGuard, OptionalAccessGuard],
+  exports: [AuthService, AccessGuard, OptionalAccessGuard, SanctionsRepository],
 })
 export class AuthModule {}

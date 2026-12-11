@@ -341,3 +341,4 @@ export * from "./password-policy";
 export * from "./municipality-catalog";
 export * from "./admin";
 export * from "./moderation";
+export * from "./sanctions";

@@ -1,3 +1,4 @@
+import { validateSanctionsMigration } from "./sanctions-migration-validation";
 import { validateModerationMigration } from "./moderation-migration-validation";
 import { validateAdminMigration } from "./admin-migration-validation";
 import { validateProtectedReviewsMigration } from "./protected-reviews-migration-validation";
@@ -99,9 +100,13 @@ async function main() {
   console.log(
     "Admin foundation migration contract passed (grants + append-only audit); SQL was NOT executed.",
   );
+  const phase30Moderation = await readFile(
+    "prisma/history/phase30-moderation.prisma.snapshot",
+    "utf8",
+  );
   await validateModerationMigration(
     phase30Admin,
-    current,
+    phase30Moderation,
     await readFile(
       "prisma/migrations/20261211000000_reports_blocks/migration.sql",
       "utf8",
@@ -109,6 +114,17 @@ async function main() {
   );
   console.log(
     "Reports and blocks migration contract passed (append-only history); SQL was NOT executed.",
+  );
+  await validateSanctionsMigration(
+    phase30Moderation,
+    current,
+    await readFile(
+      "prisma/migrations/20261212000000_sanctions/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Sanctions migration contract passed (set-once sanctions, decided-once appeals, append-only exclusions); SQL was NOT executed.",
   );
   console.log(
     "Protected review migration contract passed; SQL was NOT executed.",
