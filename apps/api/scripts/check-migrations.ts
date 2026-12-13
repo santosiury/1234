@@ -1,3 +1,4 @@
+import { validateCatalogHidesMigration } from "./catalog-hides-migration-validation";
 import { validateSanctionsMigration } from "./sanctions-migration-validation";
 import { validateModerationMigration } from "./moderation-migration-validation";
 import { validateAdminMigration } from "./admin-migration-validation";
@@ -115,9 +116,13 @@ async function main() {
   console.log(
     "Reports and blocks migration contract passed (append-only history); SQL was NOT executed.",
   );
+  const phase30Sanctions = await readFile(
+    "prisma/history/phase30-sanctions.prisma.snapshot",
+    "utf8",
+  );
   await validateSanctionsMigration(
     phase30Moderation,
-    current,
+    phase30Sanctions,
     await readFile(
       "prisma/migrations/20261212000000_sanctions/migration.sql",
       "utf8",
@@ -125,6 +130,17 @@ async function main() {
   );
   console.log(
     "Sanctions migration contract passed (set-once sanctions, decided-once appeals, append-only exclusions); SQL was NOT executed.",
+  );
+  await validateCatalogHidesMigration(
+    phase30Sanctions,
+    current,
+    await readFile(
+      "prisma/migrations/20261213000000_catalog_hides/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Catalog hides migration contract passed (lift-once hides, one active per target); SQL was NOT executed.",
   );
   console.log(
     "Protected review migration contract passed; SQL was NOT executed.",

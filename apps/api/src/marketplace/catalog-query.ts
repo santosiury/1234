@@ -11,11 +11,13 @@ export function catalogWhere(
 ): Prisma.Sql {
   const conditions = [
     Prisma.sql`p.[isActive] = 1 AND u.[isActive] = 1`,
-    Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1)`,
+    // Moderation hides (B6): a provider-wide hide removes the whole profile.
+    Prisma.sql`NOT EXISTS (SELECT 1 FROM [dbo].[CatalogHide] hp WHERE hp.[providerId] = p.[id] AND hp.[serviceId] IS NULL AND hp.[liftedAt] IS NULL)`,
+    Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1 AND NOT EXISTS (SELECT 1 FROM [dbo].[CatalogHide] hs WHERE hs.[serviceId] = s.[id] AND hs.[liftedAt] IS NULL))`,
   ];
   if (query.categoryId)
     conditions.push(
-      Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1 AND c.[id] = ${query.categoryId})`,
+      Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1 AND NOT EXISTS (SELECT 1 FROM [dbo].[CatalogHide] hs WHERE hs.[serviceId] = s.[id] AND hs.[liftedAt] IS NULL) AND c.[id] = ${query.categoryId})`,
     );
   if (query.q) {
     const pattern = literalPattern(query.q);
@@ -25,7 +27,7 @@ export function catalogWhere(
       ? Prisma.sql`AND c.[id] = ${query.categoryId}`
       : Prisma.empty;
     conditions.push(
-      Prisma.sql`(p.[professionalName] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1 ${category} AND (s.[title] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR c.[name] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~')))`,
+      Prisma.sql`(p.[professionalName] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR EXISTS (SELECT 1 FROM [dbo].[ProviderService] s INNER JOIN [dbo].[ServiceCategory] c ON c.[id] = s.[categoryId] WHERE s.[providerId] = p.[id] AND s.[isActive] = 1 AND c.[isActive] = 1 AND NOT EXISTS (SELECT 1 FROM [dbo].[CatalogHide] hs WHERE hs.[serviceId] = s.[id] AND hs.[liftedAt] IS NULL) ${category} AND (s.[title] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~' OR c.[name] COLLATE Latin1_General_100_CI_AI LIKE ${pattern} ESCAPE N'~')))`,
     );
   }
   // Blocks hide the pair from each other, whoever blocked.

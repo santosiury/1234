@@ -267,6 +267,42 @@ B1 → B2 e B3 → B7 → B4 → B6 → B5. Cada bloco termina com testes, revis
 
 **Situação:** aplicado e homologado em 2026-12-11 (ver Homologação). As rotas admin só serão usadas de fato com o painel (B6); a decisão de denúncia (procedente/improcedente, remoção do "Sobre", exclusão de avaliação) foi coberta pelos testes, não pelo aparelho.
 
+## B6 — Aplicado e homologado (2026-12-12)
+
+**Decisões do responsável (2026-12-11):** usar Vite (`vite` 8.4.2 e `@vitejs/plugin-react` 6.3.1, versões exatas, só como dependências de desenvolvimento do `apps/admin`) e entregar o escopo completo do desenho.
+
+**Painel (`apps/admin`, Vite + React):**
+
+- Roda só nesta máquina (`http://127.0.0.1:5173`, `npm run dev -w @omini/admin`). O servidor de desenvolvimento repassa `/api` para a API de homologação na mesma máquina, então não foi preciso mudar `CORS_ORIGINS`.
+- Login só para contas com concessão de admin; a sessão fica na memória da aba (recarregar ou fechar encerra) e é renovada uma vez quando o acesso expira. Conta suspensa não vê detalhes da suspensão no painel.
+- Cada tela tem endereço próprio (`#/denuncias/<id>`, `#/contas/<id>`…), então os botões do navegador e o "← Voltar" funcionam. O endereço só leva ids, nunca e-mail ou nome.
+- Abas: Indicadores, Denúncias (fila com filtro, caso completo, assumir, decidir com confirmação), Revisões, Contas (busca por e-mail exato, ficha, advertir/suspender, encerrar), Prestadores, Categorias e Auditoria (somente leitura).
+- Os tipos de `react-dom/client` foram declarados no próprio painel, para não instalar `@types/react-dom`.
+
+**Ocultar prestador ou serviço (migration `20261213000000_catalog_hides`):**
+
+- Nova tabela `CatalogHide`: prestador inteiro (`serviceId` nulo) ou um serviço, com motivo de 20+ caracteres, quem ocultou e quando; encerrar grava quem, quando e por quê. Nunca é apagada, encerra uma vez só e há no máximo uma ocultação ativa por alvo (gatilhos e índices únicos filtrados). Um gatilho confere que o serviço pertence ao prestador.
+- Tabela própria em vez de `isActive`: o prestador liga e desliga os próprios serviços, então a ocultação da moderação não pode usar o mesmo campo.
+- Efeito: some da busca, do perfil público e de novas solicitações. Solicitações em andamento continuam. O prestador continua acessando a própria área (ainda sem aviso de que algo está oculto — ver "Falta").
+- Permissões em `docs/sql/catalog-hides-runtime-permissions.sql`: o `omini_app` só insere, lê e grava o encerramento; DELETE e alteração da origem negados.
+
+**Categorias:** ativar e desativar com motivo, usando o `ServiceCategory.isActive` que já existe (o `omini_app` já pode alterá-lo desde a Fase 2.1). A mudança vai para a auditoria.
+
+**Indicadores:** `GET /api/admin/metrics`, só contagens (denúncias abertas e em análise, revisões em aberto, contas suspensas, ocultações, categorias desativadas, contas, prestadores, solicitações dos últimos 7 dias).
+
+**Rotas novas:** `GET /api/admin/providers`, `GET /api/admin/providers/:id` (registra consulta), `POST /api/admin/providers/:id/hide`, `POST /api/admin/services/:id/hide`, `POST /api/admin/catalog-hides/:id/lift`, `GET /api/admin/categories`, `POST /api/admin/categories/:id/status`, `GET /api/admin/metrics`.
+
+**Testes:** API 383 (inclui `catalog-moderation-http` e `catalog-hides-sql`), app 324, painel 23; typecheck, lint, build do painel e `check:migrations` ok.
+
+**Homologação (OMINI_TEST 127.0.0.1:15433, com autorização a cada passo):**
+
+- 2026-12-11: migration `20261213000000_catalog_hides` aplicada pelo executor controlado; conferência somente leitura ok (9 colunas, 3 gatilhos ativos, 2 índices únicos filtrados, 2 CHECK confiáveis, 4 FKs sem cascata, migration concluída sem rollback).
+- 2026-12-11/12: permissões aplicadas e conferidas (leitura e inclusão; alteração só nas colunas de encerramento; DELETE e alteração da origem negados; `omini_app` sem papéis amplos).
+- 2026-12-12: API religada; no painel e no aparelho, prestador ocultado sumiu da busca e voltou ao ser devolvido; o mesmo com um serviço; categoria desativada sumiu dos filtros e voltou ao ser reativada. A auditoria registrou cada ação com o motivo e os indicadores acompanharam.
+- Observação: no modo de desenvolvimento do painel a consulta da ficha é registrada duas vezes (o React monta a tela duas vezes); o build final não faz isso.
+
+**Falta:** mostrar ao prestador, na própria área, que um serviço ou o perfil está oculto pela moderação.
+
 ## Homologação (2026-12-10, OMINI_TEST 127.0.0.1:15433, com autorização a cada passo)
 
 - Migrations `20261210000000_admin_foundation` e `20261211000000_reports_blocks` aplicadas pelo executor controlado; conferidos 5 tabelas, 7 gatilhos ativos e 3 índices únicos filtrados.

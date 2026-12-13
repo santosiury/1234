@@ -85,9 +85,14 @@ test("Prisma catalog projects only public fields and restores SQL ordering even 
           "services",
         ]);
         assert.deepEqual(input.where?.user, { isActive: true });
+        // B6: a provider-wide moderation hide removes the whole profile.
+        assert.deepEqual(input.where?.catalogHides, {
+          none: { serviceId: null, liftedAt: null },
+        });
         assert.deepEqual((select.services as { where: unknown }).where, {
           isActive: true,
           category: { isActive: true },
+          catalogHides: { none: { liftedAt: null } },
         });
         return [second, first].map((id) => ({
           id,

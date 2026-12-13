@@ -9,7 +9,10 @@ test("sanctions migration only adds four protected tables after reports/blocks",
       "prisma/history/phase30-moderation.prisma.snapshot",
       "utf8",
     ),
-    current = await readFile("prisma/schema.prisma", "utf8"),
+    current = await readFile(
+      "prisma/history/phase30-sanctions.prisma.snapshot",
+      "utf8",
+    ),
     sql = await readFile(MIGRATION, "utf8");
   await validateSanctionsMigration(previous, current, sql);
   for (const changed of [

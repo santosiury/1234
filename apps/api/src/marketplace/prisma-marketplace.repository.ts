@@ -48,10 +48,17 @@ const workspaceSelect = {
     orderBy: [{ state: "asc" }, { city: "asc" }, { id: "asc" }],
   },
 } satisfies Prisma.ProviderProfileSelect;
+/** Services a hide from moderation (B6) has not taken out of the catalog. */
+const listedService = {
+  isActive: true,
+  category: { isActive: true },
+  catalogHides: { none: { liftedAt: null } },
+} satisfies Prisma.ProviderServiceWhereInput;
 const visible = {
   isActive: true,
   user: { isActive: true },
-  services: { some: { isActive: true, category: { isActive: true } } },
+  catalogHides: { none: { serviceId: null, liftedAt: null } },
+  services: { some: listedService },
   serviceAreas: { some: { isActive: true } },
 } satisfies Prisma.ProviderProfileWhereInput;
 const publicSelect = {
@@ -59,7 +66,7 @@ const publicSelect = {
   professionalName: true,
   bio: true,
   services: {
-    where: { isActive: true, category: { isActive: true } },
+    where: listedService,
     select: serviceSelect,
     orderBy: [{ title: "asc" }, { id: "asc" }],
   },

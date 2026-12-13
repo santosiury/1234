@@ -22,6 +22,8 @@ model User {
   sanctionAppeals SanctionAppeal[] @relation("AppealUser")
   appealsDecided SanctionAppeal[] @relation("AppealDecidedBy")
   contentRemovals ProfileContentRemoval[]
+  catalogHidesIssued CatalogHide[] @relation("CatalogHideActor")
+  catalogHidesLifted CatalogHide[] @relation("CatalogHideLiftedBy")
   adminAuditEntries AdminAuditLog[]
   identityChallenges IdentityChallenge[]
   contactVerifications ContactVerification[]
@@ -75,6 +77,7 @@ model ProviderProfile {
   requests         ServiceRequest[]
   reviews ServiceReview[]
   contentRemovals ProfileContentRemoval[]
+  catalogHides CatalogHide[]
 
   @@index([isActive, createdAt])
 }
@@ -104,6 +107,7 @@ model ProviderService {
   provider    ProviderProfile @relation(fields: [providerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   category    ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   requests    ServiceRequest[]
+  catalogHides CatalogHide[]
 
   @@unique([providerId, categoryId, title])
   @@index([categoryId, isActive, providerId])
@@ -497,4 +501,27 @@ model ProfileContentRemoval {
 
   @@index([providerProfileId, createdAt])
   @@index([reportId])
+}
+
+/// Phase 3.0 B6: moderation hid a provider (serviceId NULL) or one of its
+/// services from the public catalog. The provider keeps managing them; the
+/// catalog, the public profile and new requests ignore what is hidden.
+/// Never deleted; lifted once (triggers). One active hide per target.
+model CatalogHide {
+  id         String           @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  providerId String           @db.UniqueIdentifier
+  serviceId  String?          @db.UniqueIdentifier
+  note       String           @db.NVarChar(1000)
+  actorId    String           @db.UniqueIdentifier
+  createdAt  DateTime         @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  liftedAt   DateTime?        @db.DateTime2
+  liftedById String?          @db.UniqueIdentifier
+  liftNote   String?          @db.NVarChar(1000)
+  provider   ProviderProfile  @relation(fields: [providerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  service    ProviderService? @relation(fields: [serviceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  actor      User             @relation("CatalogHideActor", fields: [actorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  liftedBy   User?            @relation("CatalogHideLiftedBy", fields: [liftedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([providerId, liftedAt])
+  @@index([serviceId, liftedAt])
 }

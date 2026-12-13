@@ -120,7 +120,13 @@ export class PrismaRequestsRepository extends RequestsRepository {
                 providerId: input.providerId,
                 isActive: true,
                 category: { isActive: true },
-                provider: { isActive: true, user: { isActive: true } },
+                // Hidden by moderation (B6): no new requests.
+                catalogHides: { none: { liftedAt: null } },
+                provider: {
+                  isActive: true,
+                  user: { isActive: true },
+                  catalogHides: { none: { serviceId: null, liftedAt: null } },
+                },
               },
               select: {
                 title: true,

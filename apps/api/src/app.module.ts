@@ -1,4 +1,5 @@
 import { ModerationModule } from "./moderation/moderation.module";
+import { CatalogModerationModule } from "./catalog-moderation/catalog-moderation.module";
 import { AdminModule } from "./admin/admin.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 import { ContactModule } from "./contact/contact.module";
@@ -26,6 +27,7 @@ import { validateEnvironment } from "./config";
     ReviewsModule,
     AdminModule,
     ModerationModule,
+    CatalogModerationModule,
   ],
 })
 export class AppModule {}
