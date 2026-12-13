@@ -3,6 +3,7 @@ export type Tab =
   | "reports"
   | "appeals"
   | "users"
+  | "signals"
   | "providers"
   | "categories"
   | "audit";
@@ -19,6 +20,7 @@ const SEGMENTS: Record<Tab, string> = {
   reports: "denuncias",
   appeals: "revisoes",
   users: "contas",
+  signals: "sinais",
   providers: "prestadores",
   categories: "categorias",
   audit: "auditoria",

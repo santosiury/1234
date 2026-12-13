@@ -16,6 +16,7 @@ export const ADMIN_AUDIT_ACTIONS = [
   "CATALOG_HIDE_LIFTED",
   "CATEGORY_DISABLED",
   "CATEGORY_ENABLED",
+  "FRAUD_SIGNALS_VIEWED",
 ] as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
 export const ADMIN_AUDIT_TARGETS = [
@@ -48,6 +49,7 @@ export const ADMIN_AUDIT_LABELS: Record<AdminAuditAction, string> = {
   CATALOG_HIDE_LIFTED: "Ocultação encerrada",
   CATEGORY_DISABLED: "Categoria desativada",
   CATEGORY_ENABLED: "Categoria reativada",
+  FRAUD_SIGNALS_VIEWED: "Sinais antifraude consultados",
 };
 /** The signed-in administrator, as the admin panel sees it. */
 export interface AdminProfile {
@@ -143,4 +145,73 @@ export interface AdminMetrics {
   reports: { open: number; inReview: number; decidedLast7Days: number };
   appeals: { open: number };
   requests: { createdLast7Days: number; completedLast7Days: number };
+}
+
+// ---- Anti-fraud signals (B5): read-only hints, never automatic sanctions ----
+/** Thresholds approved on 2026-12-12. */
+export const FRAUD_SIGNAL_RULES = {
+  /** Every signal except shared phones looks at this many past days. */
+  windowDays: 30,
+  /** Completed requests between the same client and provider... */
+  pairCompletions: 3,
+  /** ...inside this many days. */
+  pairWindowDays: 7,
+  /** A review written by an account younger than this is flagged. */
+  newAccountReviewHours: 24,
+  /** "New account" for the max-rating concentration signal. */
+  newAccountDays: 7,
+  /** Minimum max ratings received before the concentration counts. */
+  maxRatingsMin: 3,
+  /** Share (0–1) of those max ratings coming from new accounts. */
+  maxRatingsNewShare: 0.5,
+  /** Longest list returned per signal. */
+  listLimit: 50,
+} as const;
+export interface AdminSignalAccount {
+  id: string;
+  displayName: string;
+  createdAt: string;
+  active: boolean;
+}
+/** Two or more accounts with the same mobile number (only the ending shown). */
+export interface AdminSharedPhoneSignal {
+  phoneEnding: string;
+  accounts: AdminSignalAccount[];
+}
+/** A review between accounts that share a mobile number. Rating not shown. */
+export interface AdminSharedPhoneReviewSignal {
+  reviewId: string;
+  requestId: string;
+  author: AdminSignalAccount;
+  subject: AdminSignalAccount;
+  submittedAt: string;
+}
+export interface AdminFrequentPairSignal {
+  client: AdminSignalAccount;
+  provider: AdminSignalAccount;
+  completed: number;
+  firstCompletedAt: string;
+  lastCompletedAt: string;
+}
+export interface AdminNewAccountReviewSignal {
+  reviewId: string;
+  requestId: string;
+  author: AdminSignalAccount;
+  subject: AdminSignalAccount;
+  submittedAt: string;
+  authorAgeHours: number;
+}
+export interface AdminNewAccountRatingsSignal {
+  subject: AdminSignalAccount;
+  maxRatings: number;
+  fromNewAccounts: number;
+}
+export interface AdminFraudSignals {
+  generatedAt: string;
+  windowDays: number;
+  sharedPhones: AdminSharedPhoneSignal[];
+  sharedPhoneReviews: AdminSharedPhoneReviewSignal[];
+  frequentPairs: AdminFrequentPairSignal[];
+  newAccountReviews: AdminNewAccountReviewSignal[];
+  newAccountRatings: AdminNewAccountRatingsSignal[];
 }

@@ -16,6 +16,7 @@ test("each screen has its own address and comes back the same", () => {
     { tab: "providers" as const },
     { tab: "providers" as const, providerId: ID },
     { tab: "categories" as const },
+    { tab: "signals" as const },
   ])
     assert.deepEqual(parseRoute(formatRoute(view)), view);
   assert.equal(formatRoute({ tab: "users", userId: ID }), `#/contas/${ID}`);

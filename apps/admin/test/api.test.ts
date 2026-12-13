@@ -234,3 +234,18 @@ test("catalog moderation calls send the reason to the right routes", async () =>
     ],
   );
 });
+
+test("signals are read with a plain GET and no body", async () => {
+  const { calls, fetcher } = fake([
+    { status: 200, body: tokens(1) },
+    { status: 200, body: admin },
+    { status: 200, body: { sharedPhones: [] } },
+  ]);
+  const api = new AdminApi(fetcher);
+  await api.login("a@x.test", "secret");
+  await api.signals();
+  assert.deepEqual(
+    [calls[2].method, calls[2].url, calls[2].body],
+    ["GET", "/api/admin/signals", undefined],
+  );
+});

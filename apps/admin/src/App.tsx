@@ -8,6 +8,7 @@ import { Users } from "./pages/Users";
 import { Appeals } from "./pages/Appeals";
 import { Audit } from "./pages/Audit";
 import { Metrics } from "./pages/Metrics";
+import { Signals } from "./pages/Signals";
 import { Providers } from "./pages/Providers";
 import { Categories } from "./pages/Categories";
 import { formatRoute, parseRoute, type Tab, type View } from "./route";
@@ -16,6 +17,7 @@ const TABS: { tab: Tab; label: string }[] = [
   { tab: "reports", label: "Denúncias" },
   { tab: "appeals", label: "Revisões" },
   { tab: "users", label: "Contas" },
+  { tab: "signals", label: "Sinais" },
   { tab: "providers", label: "Prestadores" },
   { tab: "categories", label: "Categorias" },
   { tab: "audit", label: "Auditoria" },
@@ -137,6 +139,12 @@ export function App() {
           />
         )}
         {view.tab === "metrics" && <Metrics api={api} />}
+        {view.tab === "signals" && (
+          <Signals
+            api={api}
+            onUser={(userId) => open({ tab: "users", userId })}
+          />
+        )}
         {view.tab === "providers" && (
           <Providers
             api={api}

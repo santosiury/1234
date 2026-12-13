@@ -303,6 +303,27 @@ B1 → B2 e B3 → B7 → B4 → B6 → B5. Cada bloco termina com testes, revis
 
 **Falta:** mostrar ao prestador, na própria área, que um serviço ou o perfil está oculto pela moderação.
 
+## B5 — Aplicado e homologado (2026-12-13), sem migration
+
+**Decisões do responsável (2026-12-12):** sem caso novo de antifraude. Cada sinal leva à ficha da conta (aba Contas), onde já dá para advertir ou suspender com motivo. Os limites propostos foram aprovados.
+
+- `GET /api/admin/signals`: só para admin, calculado apenas com leitura do banco. A consulta fica registrada na auditoria (`FRAUD_SIGNALS_VIEWED`). Nenhum sinal grava denúncia, sanção ou qualquer outra coisa.
+- **Sinais** (limites em `FRAUD_SIGNAL_RULES`, no pacote compartilhado):
+  - mesmo celular em 2 ou mais contas, comparando o número normalizado; só os 4 últimos dígitos aparecem;
+  - avaliações entre contas com o mesmo celular, em qualquer data e sem mostrar a nota;
+  - 3 ou mais solicitações concluídas entre o mesmo cliente e prestador dentro de 7 dias;
+  - avaliação feita por conta com menos de 24 horas;
+  - prestador ou cliente com 3 ou mais notas máximas, metade ou mais vindas de contas com menos de 7 dias.
+- Exceto o celular repetido, os sinais olham os últimos 30 dias. Cada lista mostra até 50 itens.
+- As avaliações vêm de `ParticipantReview`, que já inclui as avaliações antigas copiadas.
+- Painel: aba **Sinais**, com cada nome levando à ficha da conta.
+- Testes: API 387, app 324, painel 24; typecheck, lint, build do painel e verificações ok.
+
+**Homologação (OMINI_TEST, com autorização):**
+
+- 2026-12-12: API religada pelo launcher controlado com a rota `/api/admin/signals`. Nos dados de homologação apareceram 2 grupos de celular repetido, 6 avaliações entre contas com o mesmo celular, 1 par frequente, 6 avaliações de conta nova e 0 concentrações de nota máxima. Isso é esperado, porque as contas de teste foram criadas por nós e se avaliaram logo depois.
+- 2026-12-13: o responsável testou no painel e aprovou: as 5 seções mostraram essas quantidades, o celular apareceu só com o final, nenhuma nota apareceu, os nomes abriram a ficha da conta e a auditoria registrou "Sinais antifraude consultados".
+
 ## Homologação (2026-12-10, OMINI_TEST 127.0.0.1:15433, com autorização a cada passo)
 
 - Migrations `20261210000000_admin_foundation` e `20261211000000_reports_blocks` aplicadas pelo executor controlado; conferidos 5 tabelas, 7 gatilhos ativos e 3 índices únicos filtrados.

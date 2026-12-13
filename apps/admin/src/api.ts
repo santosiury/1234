@@ -1,4 +1,5 @@
 import type {
+  AdminFraudSignals,
   AdminCategory,
   AdminMetrics,
   AdminProviderDetail,
@@ -313,6 +314,9 @@ export class AdminApi {
       `admin/categories/${encodeURIComponent(id)}/status`,
       { active, note },
     );
+  }
+  signals() {
+    return this.request<AdminFraudSignals>("GET", "admin/signals");
   }
   metrics() {
     return this.request<AdminMetrics>("GET", "admin/metrics");
