@@ -68,6 +68,14 @@ export class MemoryCatalogModerationRepository extends CatalogModerationReposito
       liftedByName: this.name(h.liftedById),
     };
   }
+  /** Mirrors the provider's own view (`provider/me`) of an active hide. */
+  private mark(h: Hide, at: string | null) {
+    const profile = this.owner(h.providerId)?.profile;
+    const target = h.serviceId
+      ? profile?.services.find((s) => s.id === h.serviceId)
+      : profile;
+    if (target) target.hiddenByModerationAt = at;
+  }
   private active(providerId: string, serviceId: string | null) {
     return this.hides.find(
       (h) =>
@@ -166,7 +174,7 @@ export class MemoryCatalogModerationRepository extends CatalogModerationReposito
     if (!owner) return "NOT_FOUND";
     if (owner.userId === adminId) return "SELF";
     if (this.active(providerId, serviceId)) return "ALREADY_HIDDEN";
-    this.hides.push({
+    const hide: Hide = {
       id: randomUUID(),
       providerId,
       serviceId,
@@ -176,7 +184,9 @@ export class MemoryCatalogModerationRepository extends CatalogModerationReposito
       liftedAt: null,
       liftedById: null,
       liftNote: null,
-    });
+    };
+    this.hides.push(hide);
+    this.mark(hide, hide.createdAt);
     await this.admin.record({
       actorId: adminId,
       action: serviceId ? "SERVICE_HIDDEN" : "PROVIDER_HIDDEN",
@@ -207,6 +217,7 @@ export class MemoryCatalogModerationRepository extends CatalogModerationReposito
       liftedById: adminId,
       liftNote: note,
     });
+    this.mark(hide, null);
     await this.admin.record({
       actorId: adminId,
       action: "CATALOG_HIDE_LIFTED",

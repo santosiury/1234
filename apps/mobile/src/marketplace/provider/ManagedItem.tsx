@@ -21,7 +21,10 @@ export function ManagedItem({
   nested = false,
   row = false,
   label,
+  hiddenNotice = null,
 }: {
+  /** Set while the Omini team keeps this item out of the catalog. */
+  hiddenNotice?: string | null;
   /** Compact list row: the whole line opens the menu. */
   row?: boolean;
   /** Full name for screen readers and the menu title (defaults to name). */
@@ -98,6 +101,7 @@ export function ManagedItem({
       returnFocus={moving ? undefined : trigger}
     >
       <Text style={ui.small}>{description}</Text>
+      {!!hiddenNotice && <Text style={ui.text}>{hiddenNotice}</Text>}
       {!!error && <Feedback message={error} />}
       {confirming ? (
         <>
@@ -194,7 +198,14 @@ export function ManagedItem({
           : [ui.card, { padding: theme.space.md, gap: theme.space.xs }]
       }
     >
-      {(!nested || !active) && <Badge>{active ? "Ativo" : "Inativo"}</Badge>}
+      {(!nested || !active || !!hiddenNotice) && (
+        <View style={ui.row}>
+          {(!nested || !active) && (
+            <Badge>{active ? "Ativo" : "Inativo"}</Badge>
+          )}
+          {!!hiddenNotice && <Badge>Oculto pela equipe</Badge>}
+        </View>
+      )}
       <Text
         style={
           nested ? [ui.text, { fontFamily: theme.fonts.semibold }] : ui.section
@@ -205,10 +216,15 @@ export function ManagedItem({
       <Text style={ui.small} numberOfLines={nested ? 2 : undefined}>
         {description}
       </Text>
+      {!!hiddenNotice && (
+        <Text style={[ui.small, { color: theme.colors.ink }]}>
+          {hiddenNotice}
+        </Text>
+      )}
       <Pressable
         ref={trigger}
         accessibilityRole="button"
-        accessibilityLabel={`Editar ${noun} ${fullName}. ${description}`}
+        accessibilityLabel={`Editar ${noun} ${fullName}. ${description}${hiddenNotice ? ` ${hiddenNotice}` : ""}`}
         onPress={openMenu}
         style={({ pressed }) => ({
           minWidth: 44,

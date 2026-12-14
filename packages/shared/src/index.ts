@@ -82,12 +82,22 @@ export interface ProviderAreaRecord {
   neighborhood?: string;
   isActive: boolean;
 }
+/**
+ * The provider's own view of a service. `hiddenByModerationAt` is set while
+ * the Omini team keeps the service out of the catalog; the reason stays
+ * internal to the team.
+ */
+export interface ProviderOwnServiceRecord extends ProviderServiceRecord {
+  hiddenByModerationAt?: string | null;
+}
 export interface ProviderWorkspace {
   id: string;
   professionalName: string;
   bio: string | null;
   isActive: boolean;
-  services: ProviderServiceRecord[];
+  /** Set while the Omini team keeps the whole profile out of the catalog. */
+  hiddenByModerationAt?: string | null;
+  services: ProviderOwnServiceRecord[];
   areas: ProviderAreaRecord[];
 }
 export interface PublicProvider {

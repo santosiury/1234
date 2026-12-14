@@ -11,6 +11,7 @@ import type {
   AdminProviderDetail,
   AdminProvidersPage,
   AuthTokens,
+  ProviderWorkspace,
 } from "@omini/shared";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/configure-app";
@@ -236,6 +237,15 @@ test("hiding and lifting a provider and a service keeps history and audit", asyn
     );
     assert.equal(hideService.status, 201);
 
+    // The provider sees that both are hidden, with the date and never the reason.
+    const mine = await f.call("provider/me", "GET", undefined, f.provider);
+    assert.equal(mine.status, 200);
+    const mineText = await mine.text();
+    assert.equal(mineText.includes(NOTE), false);
+    const own = JSON.parse(mineText) as ProviderWorkspace;
+    assert.equal(typeof own.hiddenByModerationAt, "string");
+    assert.equal(typeof own.services[0].hiddenByModerationAt, "string");
+
     const detailRes = await f.call(
       `admin/providers/${f.workspace.id}`,
       "GET",
@@ -272,6 +282,11 @@ test("hiding and lifting a provider and a service keeps history and audit", asyn
       f.moderation.listed(f.workspace.id).map((s) => s.id),
       [f.service.id],
     );
+    const back = (await (
+      await f.call("provider/me", "GET", undefined, f.provider)
+    ).json()) as ProviderWorkspace;
+    assert.equal(back.hiddenByModerationAt, null);
+    assert.equal(back.services[0].hiddenByModerationAt, null);
     const twice = await f.call(
       `admin/catalog-hides/${detail.hidden!.id}/lift`,
       "POST",

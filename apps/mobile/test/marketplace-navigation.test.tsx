@@ -995,6 +995,52 @@ test("provider checklist derives progress and the next action from actual active
     screen.queryByText("Seu cadastro está visível para clientes"),
   ).toBeNull();
 });
+test("a hide by the Omini team shows in the provider's own area with the date, never as visible", async () => {
+  await providerEntry();
+  completeFixture();
+  const service = profile.services[0];
+  profile.hiddenByModerationAt = "2026-12-12T10:00:00.000Z";
+  service.hiddenByModerationAt = "2026-12-12T10:00:00.000Z";
+  await servicesList();
+  expect(screen.getByText("Oculto pela equipe")).toBeTruthy();
+  expect(
+    screen.getByText(
+      "Oculto pela equipe Omini desde 12/12/2026: não aparece para clientes.",
+    ),
+  ).toBeTruthy();
+  await testRouter.push("/provider");
+  expect(await screen.findByText("Oculto pela equipe Omini")).toBeTruthy();
+  expect(
+    screen.getByText(/^Desde 12\/12\/2026, a equipe Omini mantém seu perfil/),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText("Seu cadastro está visível para clientes"),
+  ).toBeNull();
+  await testRouter.push("/provider/profile");
+  expect(
+    await screen.findByText(/a equipe Omini mantém seu perfil fora da busca/),
+  ).toBeTruthy();
+
+  // Profile back in the search, but its only service is still hidden.
+  profile.hiddenByModerationAt = null;
+  await servicesList();
+  await testRouter.push("/provider");
+  expect(
+    await screen.findByText(/A equipe Omini ocultou seus serviços ativos/),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText("Seu cadastro está visível para clientes"),
+  ).toBeNull();
+
+  service.hiddenByModerationAt = null;
+  await servicesList();
+  expect(screen.queryByText("Oculto pela equipe")).toBeNull();
+  await testRouter.push("/provider");
+  expect(
+    await screen.findByText("Seu cadastro está visível para clientes"),
+  ).toBeTruthy();
+  expect(screen.queryByText("Oculto pela equipe Omini")).toBeNull();
+});
 test("contextual help remains available before and after first setup and closes without mandatory tutorial", async () => {
   await providerEntry();
   expect(screen.queryByText("Por onde começo?")).toBeNull();

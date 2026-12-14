@@ -105,12 +105,27 @@ const publicResponse = {
     areas: { type: "array" as const, items: areaResponse },
   },
 };
+const hiddenByModerationAt = {
+  type: "string" as const,
+  format: "date-time",
+  nullable: true,
+  description:
+    "Preenchido enquanto a equipe Omini mantém o item fora do catálogo. O motivo é interno.",
+};
 const ownResponse = {
   ...publicResponse,
   required: [...publicResponse.required, "isActive"],
   properties: {
     ...publicResponse.properties,
     isActive: { type: "boolean" as const },
+    hiddenByModerationAt,
+    services: {
+      type: "array" as const,
+      items: {
+        ...serviceResponse,
+        properties: { ...serviceResponse.properties, hiddenByModerationAt },
+      },
+    },
   },
 };
 

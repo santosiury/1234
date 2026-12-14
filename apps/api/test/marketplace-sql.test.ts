@@ -322,3 +322,75 @@ test("Prisma collection limits reject new services and areas before any write", 
   );
   assert.equal(writes, 0);
 });
+
+test("the provider's own view carries only the date of an active moderation hide, never its note", async () => {
+  const hiddenAt = new Date("2026-12-12T10:00:00.000Z");
+  const category = {
+    id: randomUUID(),
+    slug: "eletrica",
+    name: "Eletricista",
+    isActive: true,
+  };
+  let select: Record<string, unknown> = {};
+  const repo = repository({
+    providerProfile: {
+      findFirst: async (input: { select: Record<string, unknown> }) => {
+        select = input.select;
+        return {
+          id: randomUUID(),
+          professionalName: "Elétrica Exemplo",
+          bio: null,
+          isActive: true,
+          catalogHides: [{ createdAt: hiddenAt }],
+          services: [
+            {
+              id: randomUUID(),
+              categoryId: category.id,
+              title: "Tomadas",
+              description: null,
+              isActive: true,
+              category,
+              catalogHides: [{ createdAt: hiddenAt }],
+            },
+            {
+              id: randomUUID(),
+              categoryId: category.id,
+              title: "Chuveiro",
+              description: null,
+              isActive: true,
+              category,
+              catalogHides: [],
+            },
+          ],
+          serviceAreas: [],
+        };
+      },
+    },
+  });
+  const own = await repo.own(randomUUID());
+  // Profile-level hides are the ones without a service; lifted ones never count.
+  assert.deepEqual(select.catalogHides, {
+    where: { serviceId: null, liftedAt: null },
+    select: { createdAt: true },
+    take: 1,
+  });
+  assert.deepEqual(
+    (select.services as { select: { catalogHides: unknown } }).select
+      .catalogHides,
+    { where: { liftedAt: null }, select: { createdAt: true }, take: 1 },
+  );
+  assert.equal(own.hiddenByModerationAt, hiddenAt.toISOString());
+  assert.deepEqual(
+    own.services.map((s) => [s.title, s.hiddenByModerationAt]),
+    [
+      ["Tomadas", hiddenAt.toISOString()],
+      ["Chuveiro", null],
+    ],
+  );
+  assert.equal("catalogHides" in own, false);
+  assert.equal(
+    own.services.some((s) => "catalogHides" in s),
+    false,
+  );
+  assert.equal(JSON.stringify(own).includes("note"), false);
+});

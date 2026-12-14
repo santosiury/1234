@@ -47,6 +47,7 @@ function fixture(initial: Area[]) {
         professionalName: "Profissional",
         bio: null,
         isActive: true,
+        catalogHides: [],
         services: [],
         serviceAreas: structuredClone(rows.filter((r) => r.providerId === pid)),
       }),

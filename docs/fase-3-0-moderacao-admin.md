@@ -301,7 +301,13 @@ B1 → B2 e B3 → B7 → B4 → B6 → B5. Cada bloco termina com testes, revis
 - 2026-12-12: API religada; no painel e no aparelho, prestador ocultado sumiu da busca e voltou ao ser devolvido; o mesmo com um serviço; categoria desativada sumiu dos filtros e voltou ao ser reativada. A auditoria registrou cada ação com o motivo e os indicadores acompanharam.
 - Observação: no modo de desenvolvimento do painel a consulta da ficha é registrada duas vezes (o React monta a tela duas vezes); o build final não faz isso.
 
-**Falta:** mostrar ao prestador, na própria área, que um serviço ou o perfil está oculto pela moderação.
+**Aviso ao prestador (em código, 2026-12-13, sem migration):** decisão do responsável: mostrar só o aviso com a data; o motivo continua interno da equipe.
+
+- `GET /api/provider/me` passa a trazer `hiddenByModerationAt` no perfil e em cada serviço: só a data da ocultação ativa, nunca o motivo nem quem ocultou. Campo opcional, então apps antigos não são afetados.
+- App: no painel inicial, um cartão "Oculto pela equipe Omini" substitui "Seu cadastro está visível para clientes". Ele aparece quando o perfil está oculto ou quando todos os serviços ativos estão ocultos. A tela Meu perfil mostra o mesmo cartão, e em Meus serviços cada serviço oculto ganha o selo "Oculto pela equipe" com a data. O texto diz que as solicitações em andamento continuam.
+- Testes: mapeamento do Prisma (só `createdAt` da ocultação ativa, sem motivo), HTTP (aparece ao ocultar e some ao devolver, sem o motivo na resposta) e tela do app.
+
+- 2026-12-14: API religada com o aviso e testada no aparelho pelo responsável. Pelo painel, o perfil e um serviço do "Prestador Teste Omini" foram ocultados e depois devolvidos. A auditoria registrou `PROVIDER_HIDDEN`, `SERVICE_HIDDEN` e duas vezes `CATALOG_HIDE_LIFTED`, todos com motivo, e os indicadores voltaram a 0 prestadores e 0 serviços ocultos.
 
 ## B5 — Aplicado e homologado (2026-12-13), sem migration
 

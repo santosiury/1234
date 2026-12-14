@@ -18,6 +18,12 @@ import { ProviderHeader, StepRow } from "./provider/FlowUI";
 import { ManagedItem } from "./provider/ManagedItem";
 import { useProviderNotice } from "./provider/feedback";
 import { groupByCategory, type CategoryGroup } from "./service-groups";
+import {
+  listedServices,
+  profileHiddenMessage,
+  serviceHiddenMessage,
+  servicesHiddenMessage,
+} from "./provider/moderation";
 import { theme } from "../theme";
 import { groupByState } from "../location/states";
 export function ProviderGuest() {
@@ -44,7 +50,15 @@ export function ProviderDashboard() {
   );
   const hasAreas = !!profile?.areas.some((a) => a.isActive);
   // Same visibility requirements as the existing API; bio is optional.
-  const visible = !!profile?.isActive && hasServices && hasAreas;
+  // A hide by the Omini team takes the profile or a service out of the search.
+  const visible =
+    !!profile?.isActive &&
+    !profile.hiddenByModerationAt &&
+    listedServices(profile.services).length > 0 &&
+    hasAreas;
+  const hiddenMessage = profile
+    ? (profileHiddenMessage(profile) ?? servicesHiddenMessage(profile))
+    : null;
   const next = !hasProfile
     ? {
         title: "Editar meu perfil profissional",
@@ -81,6 +95,7 @@ export function ProviderDashboard() {
       <RemoteStatus {...result} />
       {profile && (
         <>
+          {hiddenMessage && <HiddenByTeam message={hiddenMessage} />}
           {visible ? (
             <View style={ui.darkCard}>
               <Text
@@ -142,6 +157,9 @@ export function ProviderProfileOverview() {
       {!!notice.message && <Feedback message={notice.message} error={false} />}
       {result.data && (
         <>
+          {result.data.hiddenByModerationAt && (
+            <HiddenByTeam message={profileHiddenMessage(result.data)!} />
+          )}
           <View style={ui.card}>
             <Text style={ui.section}>{result.data.professionalName}</Text>
             <Text style={ui.text}>
@@ -237,6 +255,7 @@ export function ProviderServices() {
                   name={service.title}
                   description={service.description || "Sem descrição."}
                   active={service.isActive}
+                  hiddenNotice={serviceHiddenMessage(service)}
                   onEdit={() => {
                     notice.clear();
                     router.push({
@@ -272,6 +291,28 @@ export function ProviderServices() {
         </>
       )}
     </ScreenContainer>
+  );
+}
+/** A hide by the Omini team: what it means for the provider, never the reason. */
+function HiddenByTeam({ message }: { message: string }) {
+  return (
+    <View
+      accessible
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={`Oculto pela equipe Omini. ${message}`}
+      style={[ui.card, ui.row, { alignItems: "flex-start" }]}
+    >
+      <Ionicons
+        name="eye-off-outline"
+        size={22}
+        color={theme.colors.ink}
+        accessible={false}
+      />
+      <View style={{ flex: 1, minWidth: 0, gap: theme.space.xxs }}>
+        <Text style={ui.section}>Oculto pela equipe Omini</Text>
+        <Text style={ui.text}>{message}</Text>
+      </View>
+    </View>
   );
 }
 /** One category: a compact summary that expands into its services. */

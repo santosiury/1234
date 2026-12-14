@@ -34,13 +34,20 @@ const areaSelect = {
   state: true,
   isActive: true,
 } as const;
+/** Only the date of an active moderation hide: the note stays internal. */
+const activeHide = {
+  where: { liftedAt: null },
+  select: { createdAt: true },
+  take: 1,
+} as const;
 const workspaceSelect = {
   id: true,
   professionalName: true,
   bio: true,
   isActive: true,
+  catalogHides: { ...activeHide, where: { serviceId: null, liftedAt: null } },
   services: {
-    select: serviceSelect,
+    select: { ...serviceSelect, catalogHides: activeHide },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   },
   serviceAreas: {
@@ -94,9 +101,19 @@ async function owner(tx: Prisma.TransactionClient, userId: string) {
 function workspace(
   value: Prisma.ProviderProfileGetPayload<{ select: typeof workspaceSelect }>,
 ) {
-  const { serviceAreas, ...profile } = value;
-  return { ...profile, areas: cityAreas(serviceAreas) };
+  const { serviceAreas, catalogHides, services, ...profile } = value;
+  return {
+    ...profile,
+    hiddenByModerationAt: hiddenAt(catalogHides),
+    services: services.map(({ catalogHides, ...service }) => ({
+      ...service,
+      hiddenByModerationAt: hiddenAt(catalogHides),
+    })),
+    areas: cityAreas(serviceAreas),
+  };
 }
+const hiddenAt = (hides: { createdAt: Date }[]) =>
+  hides[0]?.createdAt.toISOString() ?? null;
 function publicProfile(
   value: Prisma.ProviderProfileGetPayload<{ select: typeof publicSelect }>,
 ) {
