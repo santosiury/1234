@@ -10,6 +10,8 @@ import { municipalityById } from "@omini/shared";
 import {
   AuthRepository,
   CredentialRecord,
+  DeleteAccountOutcome,
+  PendingRequestSummary,
   SessionRecord,
   SESSION_LIFETIME_MS,
 } from "../../src/auth/auth.repository";
@@ -23,6 +25,9 @@ export class MemoryAuthRepository extends AuthRepository {
     { sessionId: string; consumed: boolean; expires: Date }
   >();
   blocked = new Set<ExperienceMode>();
+  // Test hooks for the deletion guards (keyed by userId).
+  pending = new Map<string, PendingRequestSummary[]>();
+  admins = new Set<string>();
   async register(input: RegisterInput, passwordHash: string) {
     if (this.users.has(input.email)) return;
     const user: AuthUser = {
@@ -148,5 +153,40 @@ export class MemoryAuthRepository extends AuthRepository {
     if (!record?.user.profiles.client) return null;
     record.user.homeCity = city;
     return record.user;
+  }
+  async credentialFor(userId: string) {
+    const record = [...this.users.values()].find(
+      (value) => value.user.id === userId,
+    );
+    return record ? { passwordHash: record.passwordHash } : null;
+  }
+  async deleteAccount(
+    userId: string,
+    _now: Date,
+    expectedPasswordHash: string,
+  ): Promise<DeleteAccountOutcome> {
+    const entry = [...this.users.entries()].find(
+      ([, value]) => value.user.id === userId,
+    );
+    if (!entry) return { status: "stale" };
+    const [email, record] = entry;
+    if (record.passwordHash !== expectedPasswordHash) return { status: "stale" };
+    if (this.admins.has(userId)) return { status: "blocked-admin" };
+    const pending = this.pending.get(userId) ?? [];
+    if (pending.length) return { status: "blocked-requests", pending };
+    record.active = false;
+    record.user.displayName = "Usuário removido";
+    record.user.email = `excluido-${userId}@removido.omini.invalid`;
+    record.user.profiles = { client: false, provider: false };
+    record.user.contactReady = false;
+    record.user.hasProviderServices = false;
+    delete record.user.homeCity;
+    this.contacts.delete(userId);
+    for (const session of this.sessions.values())
+      if (session.user.id === userId) session.revoked = true;
+    // Free the real e-mail so the person can register again later.
+    this.users.delete(email);
+    this.users.set(record.user.email, record);
+    return { status: "done" };
   }
 }

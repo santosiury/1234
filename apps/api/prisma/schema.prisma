@@ -37,6 +37,9 @@ model User {
   phoneShareConsentedAt DateTime? @db.DateTime2
   phone           String?          @db.NVarChar(25)
   isActive        Boolean          @default(true)
+  // Set once when the person deletes their own account (anonymised, irreversible).
+  // Distinct from isActive, which moderation toggles for suspension.
+  deletedAt       DateTime?        @db.DateTime2
   createdAt       DateTime         @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   updatedAt       DateTime         @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   authCredential  AuthCredential?

@@ -11,7 +11,10 @@ test("catalog hides migration only adds one protected table after sanctions", as
       "prisma/history/phase30-sanctions.prisma.snapshot",
       "utf8",
     ),
-    current = await readFile("prisma/schema.prisma", "utf8"),
+    current = await readFile(
+      "prisma/history/phase30-catalog-hides.prisma.snapshot",
+      "utf8",
+    ),
     sql = await readFile(MIGRATION, "utf8");
   await validateCatalogHidesMigration(previous, current, sql);
   for (const changed of [

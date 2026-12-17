@@ -453,3 +453,111 @@ test("home city requires an active client profile", async () => {
     await f.app.close();
   }
 });
+test("account deletion needs authentication and the correct current password", async () => {
+  const f = await fixture();
+  try {
+    const tokens = await f.login();
+    // Guarded: no access token.
+    assert.equal(
+      (await f.call("me/delete", { password: input.password })).status,
+      401,
+    );
+    // Wrong password answers 403 (never 401, which the client reads as expiry).
+    const wrong = await f.call(
+      "me/delete",
+      { password: "uma senha claramente errada" },
+      tokens.accessToken,
+    );
+    assert.equal(wrong.status, 403);
+    assert.equal(((await wrong.json()) as { code: string }).code, "INVALID_PASSWORD");
+    // The session is intact after a failed attempt.
+    assert.equal(
+      (await f.call("me", undefined, tokens.accessToken)).status,
+      200,
+    );
+  } finally {
+    await f.app.close();
+  }
+});
+test("account deletion is blocked by an active admin grant and by pending requests", async () => {
+  const f = await fixture();
+  try {
+    const tokens = await f.login();
+    const userId = tokens.user.id;
+    f.repository.admins.add(userId);
+    const admin = await f.call(
+      "me/delete",
+      { password: input.password },
+      tokens.accessToken,
+    );
+    assert.equal(admin.status, 409);
+    assert.equal(
+      ((await admin.json()) as { code: string }).code,
+      "ACCOUNT_DELETE_ADMIN",
+    );
+    f.repository.admins.delete(userId);
+    f.repository.pending.set(userId, [
+      { id: "req-1", status: "ACCEPTED", counterpart: "Fulano de Tal" },
+    ]);
+    const pending = await f.call(
+      "me/delete",
+      { password: input.password },
+      tokens.accessToken,
+    );
+    assert.equal(pending.status, 409);
+    const body = (await pending.json()) as {
+      code: string;
+      details: { pending: unknown };
+    };
+    assert.equal(body.code, "ACCOUNT_DELETE_PENDING");
+    assert.deepEqual(body.details.pending, [
+      { id: "req-1", status: "ACCEPTED", counterpart: "Fulano de Tal" },
+    ]);
+    f.repository.pending.delete(userId);
+    // Nothing was deleted: the session still works.
+    assert.equal(
+      (await f.call("me", undefined, tokens.accessToken)).status,
+      200,
+    );
+  } finally {
+    await f.app.close();
+  }
+});
+test("successful deletion anonymises, ends the session and frees the e-mail", async () => {
+  const f = await fixture();
+  try {
+    const tokens = await f.login();
+    const ok = await f.call(
+      "me/delete",
+      { password: input.password },
+      tokens.accessToken,
+    );
+    assert.equal(ok.status, 200);
+    // The access token no longer authenticates.
+    assert.equal(
+      (await f.call("me", undefined, tokens.accessToken)).status,
+      401,
+    );
+    // The old credentials no longer log in.
+    assert.equal(
+      (
+        await f.call("login", {
+          email: input.email,
+          password: input.password,
+        })
+      ).status,
+      401,
+    );
+    // The e-mail is free again for a brand-new account.
+    assert.equal((await f.call("register", input)).status, 202);
+    const relogin = await f.call("login", {
+      email: input.email,
+      password: input.password,
+    });
+    assert.equal(relogin.status, 200);
+    const fresh = (await relogin.json()) as AuthTokens;
+    assert.notEqual(fresh.user.id, tokens.user.id);
+  } finally {
+    await f.app.close();
+  }
+});

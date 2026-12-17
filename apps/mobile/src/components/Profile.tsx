@@ -3,6 +3,7 @@ import { ContactEditor } from "../contact/ContactForm";
 import { HomeCityCard } from "../location/HomeCity";
 import { SafetyCard } from "../moderation/components";
 import { VerificationSummary } from "../auth/IdentityScreens";
+import { DeleteAccountCard } from "../auth/DeleteAccountCard";
 import { useProfessionalEntry } from "../marketplace/provider/navigation";
 import { useSession } from "../auth/session";
 import { AuthFailure } from "../auth/api";
@@ -165,6 +166,12 @@ export function Profile({
             title="Sair da conta"
             loading={accountBusy}
             onPress={() => void accountAction(() => manager.logout(), true)}
+          />
+          <DeleteAccountCard
+            disabled={accountBusy}
+            onConfirm={(password) =>
+              void accountAction(() => manager.deleteAccount(password), true)
+            }
           />
         </View>
       ) : (

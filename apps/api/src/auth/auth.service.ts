@@ -80,6 +80,35 @@ export class AuthService {
     if (!session) throw expired();
     return this.tokens(session, token);
   }
+  /** Irreversible self-service account deletion, after password reauthentication. */
+  async deleteAccount(user: AuthUser, password: string) {
+    const credential = await this.database(() =>
+      this.repository.credentialFor(user.id),
+    );
+    const valid = await this.passwords.verify(credential?.passwordHash, password);
+    // 403 (not 401) so the mobile client never mistakes a wrong reauth password
+    // for an expired access token and silently logs the person out on retry.
+    const wrongPassword = () =>
+      new ApiError(403, "INVALID_PASSWORD", "Senha incorreta.");
+    if (!valid || !credential) throw wrongPassword();
+    const outcome = await this.database(() =>
+      this.repository.deleteAccount(user.id, new Date(), credential.passwordHash),
+    );
+    if (outcome.status === "stale") throw wrongPassword();
+    if (outcome.status === "blocked-admin")
+      throw new ApiError(
+        409,
+        "ACCOUNT_DELETE_ADMIN",
+        "Revogue o acesso de administrador antes de excluir a conta.",
+      );
+    if (outcome.status === "blocked-requests")
+      throw new ApiError(
+        409,
+        "ACCOUNT_DELETE_PENDING",
+        "Conclua ou cancele as solicitações em andamento antes de excluir a conta.",
+      ).withDetails({ pending: outcome.pending });
+    return { message: "Sua conta foi excluída." };
+  }
   private async suspended(
     userId: string,
     s: Exclude<

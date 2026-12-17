@@ -1,10 +1,23 @@
-import { contactReady, municipalityById } from "@omini/shared";
+import {
+  contactReady,
+  municipalityById,
+  FINAL_REQUEST_STATUSES,
+} from "@omini/shared";
 import { ApiError } from "../api-error";
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import type { AuthUser, ExperienceMode, RegisterInput } from "@omini/shared";
+import type {
+  AuthUser,
+  ExperienceMode,
+  RegisterInput,
+  RequestStatus,
+} from "@omini/shared";
 import { PrismaService } from "../persistence/prisma.service";
-import { AuthRepository, SESSION_LIFETIME_MS } from "./auth.repository";
+import {
+  AuthRepository,
+  DeleteAccountOutcome,
+  SESSION_LIFETIME_MS,
+} from "./auth.repository";
 const profiles = {
   clientProfile: true,
   providerProfile: {
@@ -269,5 +282,111 @@ export class PrismaAuthRepository extends AuthRepository {
         }),
       );
     });
+  }
+  async credentialFor(userId: string) {
+    const credential = await this.db.authCredential.findUnique({
+      where: { userId },
+      select: { passwordHash: true },
+    });
+    return credential ? { passwordHash: credential.passwordHash } : null;
+  }
+  async deleteAccount(
+    userId: string,
+    now: Date,
+    expectedPasswordHash: string,
+  ): Promise<DeleteAccountOutcome> {
+    return this.db.$transaction(
+      async (tx) => {
+        const credential = await tx.authCredential.findUnique({
+          where: { userId },
+          select: { passwordHash: true },
+        });
+        if (!credential || credential.passwordHash !== expectedPasswordHash)
+          return { status: "stale" };
+        // An active administrator must hand over access before leaving, so the
+        // audit trail never loses its actor to an anonymised account.
+        const admin = await tx.adminGrant.findFirst({
+          where: { userId, revokedAt: null },
+          select: { id: true },
+        });
+        if (admin) return { status: "blocked-admin" };
+        // The other party must never be left with a request in limbo.
+        const pending = await tx.serviceRequest.findMany({
+          where: {
+            status: { notIn: [...FINAL_REQUEST_STATUSES] },
+            OR: [{ clientUserId: userId }, { providerUserId: userId }],
+          },
+          select: {
+            id: true,
+            status: true,
+            clientUserId: true,
+            client: { select: { displayName: true } },
+            providerUser: { select: { displayName: true } },
+          },
+          orderBy: { createdAt: "asc" },
+          take: 20,
+        });
+        if (pending.length)
+          return {
+            status: "blocked-requests",
+            pending: pending.map((request) => ({
+              id: request.id,
+              status: request.status as RequestStatus,
+              counterpart:
+                request.clientUserId.toLowerCase() === userId.toLowerCase()
+                  ? request.providerUser.displayName
+                  : request.client.displayName,
+            })),
+          };
+        // Anonymise. History rows (requests, reviews, reputation, reports,
+        // sanctions) stay and read the scrubbed User through their joins.
+        await tx.authCredential.delete({ where: { userId } });
+        await tx.authSession.updateMany({
+          where: { userId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        const provider = await tx.providerProfile.findUnique({
+          where: { userId },
+          select: { id: true },
+        });
+        if (provider) {
+          await tx.providerService.updateMany({
+            where: { providerId: provider.id, isActive: true },
+            data: { isActive: false },
+          });
+          await tx.providerServiceArea.updateMany({
+            where: { providerId: provider.id, isActive: true },
+            data: { isActive: false },
+          });
+          await tx.providerProfile.update({
+            where: { id: provider.id },
+            data: {
+              isActive: false,
+              professionalName: "Prestador removido",
+              bio: null,
+            },
+          });
+        }
+        await tx.clientProfile.updateMany({
+          where: { userId },
+          data: { isActive: false },
+        });
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            // Free the real e-mail for a future sign-up; keep the row unique.
+            email: `excluido-${userId}@removido.omini.invalid`,
+            displayName: "Usuário removido",
+            phone: null,
+            hasWhatsapp: false,
+            phoneShareConsentedAt: null,
+            isActive: false,
+            deletedAt: now,
+          },
+        });
+        return { status: "done" };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 }

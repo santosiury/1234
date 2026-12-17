@@ -80,4 +80,10 @@ export class FakeAuthApi implements AuthTransport {
     this.value.profiles[role] = true;
     return this.value;
   }
+  deleteCalls: { access: string; password: string }[] = [];
+  failDelete: AuthFailure | null = null;
+  async deleteAccount(access: string, password: string) {
+    this.deleteCalls.push({ access, password });
+    if (this.failDelete) throw this.failDelete;
+  }
 }

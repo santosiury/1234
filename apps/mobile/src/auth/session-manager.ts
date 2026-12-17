@@ -240,4 +240,24 @@ export class SessionManager {
       return user;
     });
   }
+  /**
+   * Irreversibly deletes the account. On success the server has already revoked
+   * every session and removed the credential, so we only drop local state. A
+   * wrong password or a pending-request block throws (status != 401) and leaves
+   * the session untouched for the caller to surface.
+   */
+  deleteAccount(password: string) {
+    return this.exclusive(async () => {
+      await this.authorized((access) =>
+        this.api.deleteAccount(access, password),
+      );
+      this.tokens = null;
+      try {
+        await this.storage.clear();
+      } catch {
+        /* Nothing persisted can authenticate once the credential is gone. */
+      }
+      this.update("guest", null, "Sua conta foi excluída.");
+    });
+  }
 }

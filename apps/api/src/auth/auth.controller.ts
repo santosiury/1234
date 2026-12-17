@@ -21,6 +21,7 @@ import { AccessGuard, CurrentUser } from "./auth.guard";
 import { AuthRateGuard } from "./auth-rate.guard";
 import {
   appealSchema,
+  deleteAccountSchema,
   loginSchema,
   parseInput,
   refreshSchema,
@@ -192,6 +193,41 @@ export class AuthController {
   @Header("Cache-Control", "no-store")
   me(@CurrentUser() user: AuthUser) {
     return user;
+  }
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["password"],
+      additionalProperties: false,
+      properties: {
+        password: {
+          type: "string",
+          format: "password",
+          writeOnly: true,
+          minLength: 1,
+          maxLength: 128,
+          description: "Senha atual, para reautenticar antes de excluir.",
+        },
+      },
+    },
+  })
+  @ApiOperation({
+    summary:
+      "Exclui a própria conta de forma definitiva: anonimiza os dados e encerra o acesso.",
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      "Há solicitações em andamento ou acesso administrativo ativo que impedem a exclusão.",
+  })
+  @Post("me/delete")
+  @UseGuards(AccessGuard)
+  @HttpCode(200)
+  deleteAccount(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    return this.auth.deleteAccount(
+      user,
+      parseInput(deleteAccountSchema, body).password,
+    );
   }
   @ApiBody({
     schema: {

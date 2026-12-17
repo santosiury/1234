@@ -149,3 +149,26 @@ test("a private feature request expires the same session when refresh is revoked
   expect(manager.state.status).toBe("expired");
   expect(storage.record).toBeNull();
 });
+test("account deletion clears the session and sends the password once", async () => {
+  const { api, storage, manager } = fixture();
+  await manager.login("pessoa@example.test", "test-password");
+  await manager.deleteAccount("test-password");
+  expect(manager.state.status).toBe("guest");
+  expect(manager.state.user).toBeNull();
+  expect(manager.state.message).toBe("Sua conta foi excluída.");
+  expect(storage.record).toBeNull();
+  expect(api.deleteCalls).toEqual([
+    { access: `access-${api.counter}`, password: "test-password" },
+  ]);
+});
+test("a rejected account deletion keeps the session intact", async () => {
+  const { api, storage, manager } = fixture();
+  await manager.login("pessoa@example.test", "test-password");
+  api.failDelete = new AuthFailure(403, "INVALID_PASSWORD", "Senha incorreta.");
+  await expect(manager.deleteAccount("errada")).rejects.toBeInstanceOf(
+    AuthFailure,
+  );
+  expect(manager.state.status).toBe("authenticated");
+  expect(manager.state.user).not.toBeNull();
+  expect(storage.record?.intent).toBe("refresh");
+});

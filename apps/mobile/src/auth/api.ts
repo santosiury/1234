@@ -34,6 +34,11 @@ const messages: Record<string, string> = {
     "Código inválido, expirado ou indisponível. Solicite outro código.",
   IDENTITY_COOLDOWN: "Aguarde um minuto antes de solicitar outro código.",
   ACCOUNT_SUSPENDED: "Sua conta está suspensa.",
+  INVALID_PASSWORD: "Senha incorreta.",
+  ACCOUNT_DELETE_PENDING:
+    "Conclua ou cancele as solicitações em andamento antes de excluir a conta.",
+  ACCOUNT_DELETE_ADMIN:
+    "Revogue o acesso de administrador antes de excluir a conta.",
   APPEAL_EXPIRED:
     "O prazo para enviar o pedido expirou. Entre novamente para pedir a revisão.",
   APPEAL_EXISTS: "Você já pediu a revisão desta suspensão.",
@@ -96,6 +101,7 @@ export interface AuthTransport {
   me(access: string): Promise<AuthUser>;
   addProfile(access: string, role: ExperienceMode): Promise<AuthUser>;
   setHomeCity(access: string, municipalityCode: string): Promise<AuthUser>;
+  deleteAccount(access: string, password: string): Promise<void>;
 }
 export class AuthApi implements AuthTransport {
   constructor(
@@ -228,5 +234,8 @@ export class AuthApi implements AuthTransport {
         "Resposta inesperada da API.",
       );
     return result;
+  }
+  async deleteAccount(access: string, password: string) {
+    await this.request("me/delete", { password }, access);
   }
 }

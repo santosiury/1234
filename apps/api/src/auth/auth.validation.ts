@@ -92,6 +92,11 @@ export const appealSchema = z
 export const refreshSchema = z
   .object({ refreshToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
   .strict();
+// Reauthentication before an irreversible account deletion: accept the current
+// password as-is (never the new-password policy, which would reject valid ones).
+export const deleteAccountSchema = z
+  .object({ password: z.string().min(1).max(128) })
+  .strict();
 export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (!result.success)
