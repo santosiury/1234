@@ -12,7 +12,9 @@ import {
   type NoticeLedger,
   type NoticeStorage,
 } from "./storage";
-export const POLL_MS = 25_000;
+// Fallback polling while the real-time stream is down; a safety net while it is up.
+export const POLL_MS = 15_000;
+export const LIVE_POLL_MS = 60_000;
 const CLIENT_STATES: RequestStatus[] = [
   "AWAITING_CONFIRMATION",
   "REQUESTED",
@@ -68,6 +70,7 @@ export class RequestMonitor {
   private user: AuthUser | null = null;
   private api: MonitorApi | null = null;
   private active = false;
+  private live = false;
   private allowed = true;
   private generation = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -132,6 +135,13 @@ export class RequestMonitor {
       this.emit({ syncing: false, notice: null });
     } else void this.refresh();
   }
+  /** The real-time stream is connected: poll only as a slow safety net. */
+  setLive(live: boolean) {
+    if (this.live === live) return;
+    this.live = live;
+    // Re-arm an idle wait with the new interval; an in-flight refresh schedules itself.
+    if (this.timer) this.schedule();
+  }
   setPresentationAllowed(allowed: boolean) {
     this.allowed = allowed;
     if (allowed) void this.presentNext();
@@ -150,7 +160,7 @@ export class RequestMonitor {
       this.timer = setTimeout(() => {
         this.timer = null;
         void this.refresh();
-      }, POLL_MS);
+      }, this.live ? LIVE_POLL_MS : POLL_MS);
   }
   private async load(generation: number) {
     if (this.ledger || !this.user) return;
@@ -217,13 +227,15 @@ export class RequestMonitor {
           side === "provider" ? ["REQUESTED" as const] : CLIENT_STATES;
         const rows: ServiceRequestSummary[] = [],
           totals: Partial<Record<RequestStatus, number>> = {};
-        for (const status of states) {
-          if (!this.current(generation) || signal.aborted) return;
-          const page = await api.list(
-            side,
-            { status, page: 1, pageSize: 20 },
-            signal,
-          );
+        if (!this.current(generation) || signal.aborted) return;
+        // One status per query, all at once: a refresh costs one round trip, not seven.
+        const pages = await Promise.all(
+          states.map((status) =>
+            api.list(side, { status, page: 1, pageSize: 20 }, signal),
+          ),
+        );
+        states.forEach((status, index) => {
+          const page = pages[index];
           // Reject a wrong-role result rather than leaking it into this account/profile's UI.
           if (
             page.items.some(
@@ -233,7 +245,7 @@ export class RequestMonitor {
             throw Error("Unexpected request projection");
           rows.push(...page.items);
           totals[status] = page.total;
-        }
+        });
         if (!this.current(generation) || signal.aborted) return;
         this.emit(
           side === "provider"

@@ -82,9 +82,8 @@ test("provider-only registration retains phone across all role selections, captu
     screen.queryByLabelText("Autorizar compartilhamento após o aceite"),
   ).toBeNull();
   await fireEvent.press(screen.getByText("Criar conta"));
-  await screen.findByText(
-    "Se os dados puderem ser utilizados, o cadastro foi criado. Entre com seu e-mail e senha.",
-  );
+  await screen.findByText("Boas-vindas, Pessoa!");
+  expect(screen.getByRole("button", { name: "Entrar na conta" })).toBeTruthy();
   expect(api.registrations).toHaveLength(1);
   expect(api.registrations[0]).toMatchObject({
     registrationVersion: 2,
@@ -276,4 +275,67 @@ test("verification requires positive API confirmation and imposes a resend coold
   await fireEvent.press(screen.getByText("Confirmar código"));
   await screen.findByText("Contato verificado com sucesso.");
   expect(screen.queryByLabelText("Código de verificação")).toBeNull();
+});
+async function registerProvider() {
+  await renderRouter(routes, { initialUrl: "/register" });
+  await fireEvent.changeText(screen.getByLabelText("Nome"), "Ana Souza");
+  await fireEvent.changeText(
+    screen.getByLabelText("E-mail"),
+    "ana@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Senha"),
+    "uma senha segura de teste",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Confirmar senha"),
+    "uma senha segura de teste",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Celular com DDD"),
+    "48998765432",
+  );
+  await fireEvent.press(screen.getByRole("radio", { name: "Prestador" }));
+  await fireEvent.press(screen.getByText("Criar conta"));
+  await screen.findByText("Boas-vindas, Ana!");
+}
+test("a new provider enters from the welcome screen straight into the professional setup", async () => {
+  api.value = {
+    ...api.value,
+    profiles: { client: false, provider: true },
+    hasProviderServices: false,
+  };
+  await registerProvider();
+  expect(screen.getByText(/Cadastre seus serviços/)).toBeTruthy();
+  expect(screen.queryByText(/peça um serviço/)).toBeNull();
+  await fireEvent.press(screen.getByText("Entrar na conta"));
+  expect(
+    await screen.findByText("Vamos preparar seu perfil profissional?"),
+  ).toBeTruthy();
+  expect(jest.mocked(AuthApi.prototype.login).mock.calls[0][0]).toBe(
+    "ana@example.test",
+  );
+  expect(jest.mocked(AuthApi.prototype.login).mock.calls[0][1]).toBe(
+    "uma senha segura de teste",
+  );
+});
+test("a refused automatic entry offers the login form; a connection failure can be retried", async () => {
+  jest
+    .mocked(AuthApi.prototype.login)
+    .mockRejectedValueOnce(
+      new AuthFailure(0, "NETWORK", "Não foi possível conectar."),
+    )
+    .mockRejectedValueOnce(
+      new AuthFailure(401, "INVALID_CREDENTIALS", "E-mail ou senha inválidos."),
+    );
+  await registerProvider();
+  await fireEvent.press(screen.getByText("Entrar na conta"));
+  expect(await screen.findByText("Não foi possível conectar.")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Entrar na conta"));
+  expect(
+    await screen.findByText("E-mail ou senha inválidos."),
+  ).toBeTruthy();
+  expect(screen.queryByText("Entrar na conta")).toBeNull();
+  await fireEvent.press(screen.getByText("Ir para o login"));
+  expect(await screen.findByText("Que bom ter você aqui")).toBeTruthy();
 });

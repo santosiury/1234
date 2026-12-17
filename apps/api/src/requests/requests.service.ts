@@ -30,6 +30,7 @@ import {
   cancellationIntentSchema,
   validateCancellationInput,
 } from "./cancellation.validation";
+import { RequestEvents, type RequestChange } from "./request-events";
 const equal = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const missing = () =>
   new ApiError(404, "NOT_FOUND", "Solicitação não encontrada.");
@@ -133,7 +134,26 @@ async function historyEvents(
 export class RequestsService {
   constructor(
     @Inject(RequestsRepository) private readonly repository: RequestsRepository,
+    @Inject(RequestEvents) private readonly events: RequestEvents,
   ) {}
+  /** Runs a mutation and, only once it has committed, tells both participants. */
+  private async mutate<T>(
+    operation: (
+      tx: RequestsTx,
+      changed: (change: RequestChange) => void,
+    ) => Promise<T>,
+  ): Promise<T> {
+    let change = null as RequestChange | null;
+    const result = await this.run((tx) => {
+      // A retried attempt must not inherit the aborted attempt's change.
+      change = null;
+      return operation(tx, (value) => {
+        change = value;
+      });
+    });
+    if (change) this.events.publish(change);
+    return result;
+  }
   private async run<T>(operation: (tx: RequestsTx) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++)
       try {
@@ -156,7 +176,7 @@ export class RequestsService {
   create(userId: string, input: CreateRequestInput) {
     const { idempotencyKey, ...content } = input;
     const hash = fingerprint({ action: "create", ...content });
-    return this.run(async (tx) => {
+    return this.mutate(async (tx, changed) => {
       const user = await actor(tx, userId);
       const old = await tx.operation(userId, idempotencyKey);
       if (old) {
@@ -237,6 +257,11 @@ export class RequestsService {
         idempotencyKey,
         payloadHash: hash,
       });
+      changed({
+        requestId: row.id,
+        version: 1,
+        participants: [userId, target.providerUserId],
+      });
       return detail(tx, row, user);
     });
   }
@@ -309,7 +334,7 @@ export class RequestsService {
           }
         : {}),
     });
-    return this.run(async (tx) => {
+    return this.mutate(async (tx, changed) => {
       const user = await actor(tx, userId);
       const row = await tx.get(id);
       if (!row) throw missing();
@@ -414,6 +439,11 @@ export class RequestsService {
         version: patch.version,
         idempotencyKey: input.idempotencyKey,
         payloadHash: hash,
+      });
+      changed({
+        requestId: id,
+        version: patch.version,
+        participants: [row.clientUserId, row.providerUserId],
       });
       return detail(
         tx,

@@ -555,6 +555,116 @@ export function Feedback({
   );
 }
 
+/**
+ * Multiple-choice row: a rounded box that fills with the brand accent and a
+ * check mark when chosen. `mixed` shows a dash, for "select all" when only
+ * part of the list is chosen.
+ */
+export function CheckOption({
+  label,
+  hint,
+  checked,
+  mixed = false,
+  disabled = false,
+  strong = false,
+  onPress,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  mixed?: boolean;
+  disabled?: boolean;
+  strong?: boolean;
+  onPress: () => void;
+}) {
+  const on = checked || mixed;
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ checked: mixed ? "mixed" : checked, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        checkStyles.row,
+        on && checkStyles.rowOn,
+        disabled && checkStyles.rowDisabled,
+        pressed && !disabled && checkStyles.pressed,
+      ]}
+    >
+      <View
+        style={[
+          checkStyles.box,
+          on && checkStyles.boxOn,
+          disabled && !on && checkStyles.boxDisabled,
+        ]}
+      >
+        {on && (
+          <Ionicons
+            name={mixed ? "remove" : "checkmark"}
+            size={18}
+            color={theme.colors.onAccent}
+          />
+        )}
+      </View>
+      <View style={checkStyles.copy}>
+        <Text
+          style={[
+            ui.text,
+            strong && checkStyles.strong,
+            disabled && { color: theme.colors.muted },
+          ]}
+        >
+          {label}
+        </Text>
+        {!!hint && <Text style={ui.small}>{hint}</Text>}
+      </View>
+    </Pressable>
+  );
+}
+
+const checkStyles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.space.sm,
+    minHeight: 52,
+    paddingVertical: theme.space.sm,
+    paddingHorizontal: theme.space.md - 4,
+    borderRadius: theme.radii.medium,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  rowOn: {
+    borderColor: theme.colors.ink,
+    backgroundColor: theme.colors.pale,
+  },
+  rowDisabled: { backgroundColor: theme.colors.background },
+  pressed: { opacity: 0.85 },
+  box: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: theme.colors.inputBorder,
+    backgroundColor: theme.colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  boxOn: {
+    borderColor: theme.colors.ink,
+    backgroundColor: theme.colors.accent,
+  },
+  boxDisabled: {
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.disabled,
+  },
+  copy: { flex: 1, gap: 2 },
+  strong: { fontFamily: theme.fonts.semibold },
+});
+
 export function EmptyState({
   title,
   description,

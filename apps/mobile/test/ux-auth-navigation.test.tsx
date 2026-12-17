@@ -89,9 +89,7 @@ test("registration rejects a different confirmation before posting and never sen
     "rio lago",
   );
   await fireEvent.press(screen.getByRole("button", { name: "Criar conta" }));
-  await screen.findByText(
-    "Se os dados puderem ser utilizados, o cadastro foi criado. Entre com seu e-mail e senha.",
-  );
+  await screen.findByText("Boas-vindas, Pessoa!");
   expect(auth.registrations[0].password).toBe("rio lago");
   expect(auth.registrations[0]).not.toHaveProperty("confirmation");
   expect(auth.registrations[0]).not.toHaveProperty("confirmPassword");

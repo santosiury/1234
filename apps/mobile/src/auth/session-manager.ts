@@ -203,6 +203,27 @@ export class SessionManager {
   request<T>(operation: (access: string) => Promise<T>): Promise<T> {
     return this.exclusive(() => this.authorized(operation));
   }
+  /**
+   * Access token for a long-lived stream, which must not hold the queue while
+   * open. With `rejected`, the server refused that token: refresh it unless
+   * another call already rotated it. A refused refresh expires the session.
+   */
+  streamAccess(rejected?: string): Promise<string> {
+    return this.exclusive(async () => {
+      if (!this.tokens)
+        throw new AuthFailure(401, "SESSION_EXPIRED", "Entre novamente.");
+      if (rejected === undefined || this.tokens.accessToken !== rejected)
+        return this.tokens.accessToken;
+      try {
+        await this.accept(await this.api.refresh(this.tokens.refreshToken));
+      } catch (error) {
+        if (error instanceof AuthFailure && error.status === 401)
+          await this.expire();
+        throw error;
+      }
+      return this.tokens!.accessToken;
+    });
+  }
   sync() {
     return this.exclusive(async () => {
       if (!this.tokens) {

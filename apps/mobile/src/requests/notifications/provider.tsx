@@ -29,6 +29,13 @@ import {
   type RequestNotice,
 } from "./monitor";
 import { noticeStorage } from "./storage";
+import {
+  LiveAuthError,
+  RequestLiveStream,
+  eventsUrl,
+  type LiveXhr,
+} from "./live";
+import { AuthFailure } from "../../auth/api";
 const empty = {
   state: emptyMonitorState(),
   monitor: null as RequestMonitor | null,
@@ -56,6 +63,46 @@ export function RequestUpdatesProvider({ children }: PropsWithChildren) {
     session.user?.profiles.client,
     session.user?.profiles.provider,
   ]);
+  // Real-time channel: a change reported by the server refreshes at once;
+  // polling stays as the fallback whenever the stream is down.
+  const user = session.status === "authenticated" ? session.user : null;
+  const userId = user?.id;
+  const watched =
+    !!user && (user.profiles.client || user.profiles.provider);
+  useEffect(() => {
+    if (!userId || !watched) return;
+    const owner = userId;
+    const live = new RequestLiveStream({
+      url: () => eventsUrl(process.env.EXPO_PUBLIC_API_URL, __DEV__),
+      access: async (rejected) => {
+        if (manager.state.user?.id !== owner) throw new LiveAuthError();
+        try {
+          return await manager.streamAccess(rejected);
+        } catch (error) {
+          if (error instanceof AuthFailure && error.status === 401)
+            throw new LiveAuthError();
+          throw error;
+        }
+      },
+      xhr: () => new XMLHttpRequest() as unknown as LiveXhr,
+      onReady: () => {
+        monitor.setLive(true);
+        // Catch up on anything that changed while disconnected.
+        void monitor.refresh(true);
+      },
+      onChange: () => void monitor.refresh(true),
+      onDown: () => monitor.setLive(false),
+    });
+    const follow = (value: string | null | undefined) =>
+      value === "active" ? live.start() : live.stop();
+    follow(AppState.currentState);
+    const subscription = AppState.addEventListener("change", follow);
+    return () => {
+      subscription.remove();
+      live.stop();
+      monitor.setLive(false);
+    };
+  }, [manager, monitor, userId, watched]);
   useEffect(() => {
     monitor.setActive(AppState.currentState === "active");
     const subscription = AppState.addEventListener("change", (value) =>

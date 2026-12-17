@@ -105,18 +105,25 @@ test("registration form validates, submits both profiles and logs into the same 
     true,
   );
   await fireEvent.press(screen.getByText("Criar conta"));
-  expect(
-    await screen.findByText(
-      "Se os dados puderem ser utilizados, o cadastro foi criado. Entre com seu e-mail e senha.",
-    ),
-  ).toBeTruthy();
+  expect(await screen.findByText("Boas-vindas, Pessoa!")).toBeTruthy();
+  // Both profiles: the next steps speak to the client and to the provider.
+  expect(screen.getByText(/peça um serviço/)).toBeTruthy();
+  expect(screen.getByText(/Cadastre seus serviços/)).toBeTruthy();
+  // The password is not asked again.
+  expect(screen.queryByLabelText("Senha")).toBeNull();
   expect(api.registrations[0].profiles).toEqual(["client", "provider"]);
   expect(api.registrations[0].homeCity).toEqual({
     municipalityCode: "4204608",
   });
-  await fireEvent.press(screen.getByText("Já tenho conta · entrar"));
-  await fillLogin();
+  const logins = jest.mocked(AuthApi.prototype.login).mock.calls.length;
+  await fireEvent.press(screen.getByText("Entrar na conta"));
   await screen.findByText("De que você precisa hoje?");
+  expect(jest.mocked(AuthApi.prototype.login).mock.calls).toHaveLength(
+    logins + 1,
+  );
+  expect(jest.mocked(AuthApi.prototype.login).mock.calls.at(-1)?.[0]).toBe(
+    "pessoa@example.test",
+  );
   await testRouter.push("/client/profile");
   expect(await screen.findByText("Pessoa Teste")).toBeTruthy();
   expect(screen.getByText("pessoa@example.test")).toBeTruthy();

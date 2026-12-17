@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Query,
+  Sse,
   UseGuards,
 } from "@nestjs/common";
 import {
@@ -33,6 +34,7 @@ import {
   CANCELLATION_EXECUTION_CONTEXTS,
 } from "@omini/shared";
 import { RequestsRateGuard } from "./requests-rate.guard";
+import { RequestEvents } from "./request-events";
 import {
   actionSchema,
   createRequestSchema,
@@ -138,7 +140,20 @@ const detail = {
 export class RequestsController {
   constructor(
     @Inject(RequestsService) private readonly service: RequestsService,
+    @Inject(RequestEvents) private readonly events: RequestEvents,
   ) {}
+  // Declared before the ":id" routes so "events" is never read as a request id.
+  @Sse("events")
+  @ApiOperation({
+    summary:
+      "Avisos em tempo real das solicitações da conta (Server-Sent Events)",
+    description:
+      "Eventos: ready (conectado), request ({ id, version } de uma solicitação da qual a conta participa) e ping (a cada 20 s). Sem dados pessoais: o app consulta os detalhes pelos endpoints autorizados. A conexão é encerrada após 10 minutos; o app reconecta com um token válido. No máximo 3 conexões por conta.",
+  })
+  @ApiResponse({ status: 200, description: "Fluxo text/event-stream." })
+  stream(@CurrentUser() user: AuthUser) {
+    return this.events.stream(user.id);
+  }
   @Header("Cache-Control", "no-store")
   @Post()
   @ApiOperation({

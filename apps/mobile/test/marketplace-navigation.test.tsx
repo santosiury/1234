@@ -31,6 +31,7 @@ import {
 } from "../src/marketplace/api";
 import { FakeAuthApi } from "./support/auth-fakes";
 import { routes } from "./support/routes";
+import { serviceSuggestions } from "../src/marketplace/provider/service-suggestions";
 const category: CatalogCategory = {
   id: "20000000-0000-4000-8000-000000000001",
   slug: "eletrica",
@@ -2327,4 +2328,34 @@ test("signed-in client searches in the home city, switches per search and edits 
   ).toBeTruthy();
   await testRouter.push("/client");
   await bar("Florianópolis");
+});
+test("select all marks every new service of the category, shows the partial state and can clear it", async () => {
+  await providerEntry();
+  await servicesList();
+  await fireEvent.press(screen.getByText("Adicionar serviço"));
+  await fireEvent.press(
+    await screen.findByRole("radio", { name: "Eletricista" }),
+  );
+  await fireEvent.press(screen.getByText("Escolher serviços"));
+  const props = (name: string) =>
+    screen.getByRole("checkbox", { name }).props.accessibilityState;
+  // Already registered services stay disabled and are never selected in bulk.
+  const open = serviceSuggestions("eletrica")
+    .map((s) => s.title)
+    .filter((name) => !props(name).disabled);
+  expect(open.length).toBeGreaterThan(1);
+  expect(props("Marcar todos").checked).toBe(false);
+  await fireEvent.press(screen.getByRole("checkbox", { name: open[0] }));
+  expect(props("Marcar todos").checked).toBe("mixed");
+  await fireEvent.press(screen.getByRole("checkbox", { name: "Marcar todos" }));
+  expect(open.every((name) => props(name).checked === true)).toBe(true);
+  expect(
+    screen.getByText(`${open.length} serviços selecionados`),
+  ).toBeTruthy();
+  expect(props("Desmarcar todos").checked).toBe(true);
+  await fireEvent.press(
+    screen.getByRole("checkbox", { name: "Desmarcar todos" }),
+  );
+  expect(open.every((name) => props(name).checked === false)).toBe(true);
+  expect(screen.getByText("0 serviços selecionados")).toBeTruthy();
 });

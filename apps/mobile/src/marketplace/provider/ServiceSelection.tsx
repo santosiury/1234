@@ -15,6 +15,7 @@ import {
   TextButton,
   OminiInput,
   Feedback,
+  CheckOption,
   ui,
 } from "../../components/ui";
 import { ProviderHeader, useFormExit } from "./FlowUI";
@@ -107,6 +108,37 @@ export function ServiceSelection({
           ? [...old, service]
           : old,
     );
+  }
+  // Suggestions of the open category that can still be chosen (not yet registered).
+  const selectable = suggestions.filter(
+    (s) => !existing.has(serviceIdentity(categoryId, s.title)),
+  );
+  const isChosen = (title: string) =>
+    selected.some(
+      (v) =>
+        serviceIdentity(v.categoryId, v.title) ===
+        serviceIdentity(categoryId, title),
+    );
+  const chosenHere = selectable.filter((s) => isChosen(s.title)).length;
+  const allChosen = selectable.length > 0 && chosenHere === selectable.length;
+  function toggleAll() {
+    if (disabled) return;
+    const keys = new Set(
+      selectable.map((s) => serviceIdentity(categoryId, s.title)),
+    );
+    if (allChosen) {
+      setSelected((old) =>
+        old.filter((s) => !keys.has(serviceIdentity(s.categoryId, s.title))),
+      );
+      return;
+    }
+    const missing = selectable
+      .filter((s) => !isChosen(s.title))
+      .map((s) => ({ categoryId, ...s }));
+    const room = Math.max(0, 50 - selected.length);
+    if (missing.length > room)
+      setError("Selecione no máximo 50 serviços por vez.");
+    setSelected((old) => [...old, ...missing.slice(0, room)]);
   }
   function addCustom() {
     const title = customTitle.trim();
@@ -274,42 +306,33 @@ export function ServiceSelection({
               <Text style={ui.section}>
                 {category?.name} · escolha quantos serviços quiser
               </Text>
+              {selectable.length > 1 && (
+                <CheckOption
+                  label={allChosen ? "Desmarcar todos" : "Marcar todos"}
+                  hint={`${chosenHere} de ${selectable.length} serviços de ${category?.name ?? "esta categoria"} marcados`}
+                  checked={allChosen}
+                  mixed={!allChosen && chosenHere > 0}
+                  disabled={disabled}
+                  strong
+                  onPress={toggleAll}
+                />
+              )}
               {suggestions.map((s) => {
                 const key = serviceIdentity(categoryId, s.title),
-                  checked = selected.some(
-                    (v) => serviceIdentity(v.categoryId, v.title) === key,
-                  ),
                   registered = existing.has(key);
                 return (
-                  <Pressable
+                  <CheckOption
                     key={key}
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={s.title}
-                    accessibilityState={{
-                      checked,
-                      disabled: disabled || registered,
-                    }}
+                    label={s.title}
+                    checked={isChosen(s.title)}
                     disabled={disabled || registered}
+                    hint={
+                      registered
+                        ? "Já cadastrado · edite na lista de serviços"
+                        : undefined
+                    }
                     onPress={() => toggle({ categoryId, ...s })}
-                    style={[
-                      ui.card,
-                      {
-                        minHeight: 48,
-                        backgroundColor: checked
-                          ? theme.colors.pale
-                          : theme.colors.surface,
-                      },
-                    ]}
-                  >
-                    <Text style={ui.text}>
-                      {checked ? "☑" : "☐"} {s.title}
-                    </Text>
-                    {registered && (
-                      <Text style={ui.small}>
-                        Já cadastrado · edite na lista de serviços
-                      </Text>
-                    )}
-                  </Pressable>
+                  />
                 );
               })}
               <TextButton

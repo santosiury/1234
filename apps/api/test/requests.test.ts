@@ -735,3 +735,125 @@ test("legacy receipts and request snapshots retain district and payload hash acr
     await f.app.close();
   }
 });
+// Reads a text/event-stream response with one pending read at a time, so a
+// timed-out wait never loses the chunk that arrives afterwards.
+function sse(response: Response) {
+  const reader = response.body!.getReader(),
+    decoder = new TextDecoder();
+  let buffer = "",
+    pending: Promise<ReadableStreamReadResult<Uint8Array>> | null = null;
+  const queue: { type: string; data: string }[] = [];
+  async function next(type: string, ms = 2000) {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      const index = queue.findIndex((e) => e.type === type);
+      if (index >= 0) return queue.splice(index, 1)[0];
+      const left = deadline - Date.now();
+      if (left <= 0) return null;
+      pending ??= reader.read();
+      const chunk = await Promise.race([
+        pending,
+        new Promise<"timeout">((r) => setTimeout(() => r("timeout"), left)),
+      ]);
+      if (chunk === "timeout") return null;
+      pending = null;
+      if (chunk.done) return null;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      for (
+        let end = buffer.indexOf("\n\n");
+        end >= 0;
+        end = buffer.indexOf("\n\n")
+      ) {
+        const frame = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        const event = { type: "message", data: "" };
+        for (const line of frame.split("\n"))
+          if (line.startsWith("event:")) event.type = line.slice(6).trim();
+          else if (line.startsWith("data:")) event.data += line.slice(5).trim();
+        queue.push(event);
+      }
+    }
+  }
+  return { next, close: () => reader.cancel().catch(() => undefined) };
+}
+test("real-time stream tells both participants, and only them, about committed changes", async () => {
+  const f = await fixture();
+  const open = async (who: AuthTokens) => {
+    const response = await f.call("requests/events", "GET", undefined, who);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/);
+    const stream = sse(response);
+    assert.ok(await stream.next("ready"));
+    return stream;
+  };
+  const provider = await open(f.provider),
+    client = await open(f.client),
+    other = await open(f.other);
+  try {
+    const row = await f.create();
+    for (const stream of [provider, client]) {
+      const event = await stream.next("request");
+      assert.deepEqual(JSON.parse(event!.data), { id: row.id, version: 1 });
+    }
+    assert.equal(await other.next("request", 300), null);
+    assert.equal((await f.act(row, "accept")).status, 200);
+    const accepted = await client.next("request");
+    assert.deepEqual(JSON.parse(accepted!.data), { id: row.id, version: 2 });
+    assert.ok(await provider.next("request"));
+    assert.equal(await other.next("request", 300), null);
+  } finally {
+    await Promise.all([provider, client, other].map((s) => s.close()));
+    await f.app.close();
+  }
+});
+test("replays and rejected actions publish nothing; the stream needs a session and is bounded", async () => {
+  const f = await fixture();
+  const streams: { close: () => Promise<unknown> }[] = [];
+  try {
+    assert.equal((await f.call("requests/events")).status, 401);
+    const response = await f.call(
+      "requests/events",
+      "GET",
+      undefined,
+      f.provider,
+    );
+    const provider = sse(response);
+    streams.push(provider);
+    assert.ok(await provider.next("ready"));
+    const input = f.input();
+    const created = await f.call("requests", "POST", input, f.client);
+    assert.equal(created.status, 201);
+    const row = (await created.json()) as ServiceRequestDetail;
+    assert.ok(await provider.next("request"));
+    // Idempotent replay: same receipt, no new change.
+    assert.equal(
+      (await f.call("requests", "POST", input, f.client)).status,
+      201,
+    );
+    // Stale version: rejected, no change.
+    assert.equal(
+      (await f.act({ ...row, version: row.version + 5 }, "accept")).status,
+      409,
+    );
+    assert.equal(await provider.next("request", 300), null);
+    // Two more streams fill the per-account limit; a fourth is refused.
+    for (let i = 0; i < 2; i++) {
+      const extra = sse(
+        await f.call("requests/events", "GET", undefined, f.provider),
+      );
+      streams.push(extra);
+      assert.ok(await extra.next("ready"));
+    }
+    const refused = await f.call(
+      "requests/events",
+      "GET",
+      undefined,
+      f.provider,
+    );
+    assert.equal(refused.status, 429);
+    assert.equal((await refused.json()).code, "TOO_MANY_STREAMS");
+  } finally {
+    await Promise.all(streams.map((s) => s.close()));
+    await f.app.close();
+  }
+});

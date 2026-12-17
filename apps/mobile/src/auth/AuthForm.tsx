@@ -58,6 +58,10 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [created, setCreated] = useState(false);
+  // The new credentials stay in memory only, and only until "Entrar na conta",
+  // so the person is not asked to type them again right after signing up.
+  const pending = useRef<{ email: string; password: string } | null>(null);
+  const [enterable, setEnterable] = useState(false);
   const [suspension, setSuspension] = useState<SuspensionNotice | null>(null);
   async function submit() {
     if (locked.current) return;
@@ -126,12 +130,11 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
           ],
         });
         if (!alive.current) return;
+        pending.current = { email: normalized, password };
+        setEnterable(true);
         setPassword("");
         setConfirmation("");
         setCreated(true);
-        setMessage(
-          "Se os dados puderem ser utilizados, o cadastro foi criado. Entre com seu e-mail e senha.",
-        );
       } else {
         await manager.login(normalized, password, remember);
         if (alive.current) setPassword("");
@@ -152,9 +155,37 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
       if (alive.current) setBusy(false);
     }
   }
+  async function enter() {
+    const credentials = pending.current;
+    if (locked.current || !credentials) return;
+    locked.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      await manager.login(credentials.email, credentials.password, true);
+      pending.current = null;
+    } catch (error) {
+      // A connection problem can be retried; a refusal sends the person to the login form.
+      const retry =
+        !(error instanceof AuthFailure) ||
+        error.status === 0 ||
+        error.status >= 500;
+      if (!retry) pending.current = null;
+      if (alive.current) {
+        setEnterable(retry);
+        setMessage(
+          error instanceof AuthFailure
+            ? error.message
+            : "Não foi possível concluir. Verifique a conexão e tente novamente.",
+        );
+      }
+    } finally {
+      locked.current = false;
+      if (alive.current) setBusy(false);
+    }
+  }
   if (state.user)
     if (
-      !register &&
       manager.entryNeedsLanding &&
       state.user.profiles.provider &&
       state.user.hasProviderServices === false &&
@@ -198,6 +229,47 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
         }
       />
     );
+  if (register && created) {
+    const first = name.trim().split(/\s+/)[0];
+    return (
+      <ScreenContainer>
+        <Header
+          title={`Boas-vindas, ${first}!`}
+          subtitle="Sua conta Omini foi criada. Que bom ter você com a gente."
+        />
+        <View style={[ui.card, { gap: theme.space.xs }]}>
+          <Text style={ui.section}>Próximos passos</Text>
+          {client && (
+            <Text style={ui.text}>
+              Encontre profissionais da sua cidade e peça um serviço.
+            </Text>
+          )}
+          {provider && (
+            <Text style={ui.text}>
+              Cadastre seus serviços e as regiões que você atende para começar
+              a receber pedidos.
+            </Text>
+          )}
+        </View>
+        {enterable && (
+          <PrimaryButton
+            title="Entrar na conta"
+            loading={busy}
+            onPress={enter}
+          />
+        )}
+        {!!message && <Feedback message={message} error />}
+        {!enterable && (
+          <PrimaryButton
+            title="Ir para o login"
+            onPress={() =>
+              router.replace({ pathname: "/login", params: { ...intent } })
+            }
+          />
+        )}
+      </ScreenContainer>
+    );
+  }
   if (suspension)
     return (
       <ScreenContainer>
