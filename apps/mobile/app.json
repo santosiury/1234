@@ -29,7 +29,8 @@
             "imageWidth": 180
           }
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "ios": {
       "supportsTablet": true,
