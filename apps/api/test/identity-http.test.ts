@@ -72,14 +72,15 @@ test("HTTP recovery, reset, Argon2 login and immediate access/refresh revocation
     assert.deepEqual(await known.json(), await unknown.json());
     assert.equal(known.headers.get("cache-control"), "no-store");
     await f.module.get(IdentityRecoveryQueue).idle();
-    const token = f.delivery.sent[0].secret;
+    const code = f.delivery.sent[0].secret;
+    assert.match(code, /^\d{6}$/);
     const reset = await f.call("password/reset", {
       email: registration.email,
-      token,
+      code,
       password: "uma nova senha de teste segura",
     });
     assert.equal(reset.status, 200);
-    assert.ok(!(await reset.text()).includes(token));
+    assert.ok(!(await reset.text()).includes(code));
     for (const t of [first, second]) {
       assert.equal((await f.call("me", undefined, t.accessToken)).status, 401);
       assert.equal(
@@ -109,7 +110,7 @@ test("HTTP recovery, reset, Argon2 login and immediate access/refresh revocation
       (
         await f.call("password/reset", {
           email: registration.email,
-          token,
+          code,
           password: "outra senha de teste segura",
         })
       ).status,

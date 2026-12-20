@@ -15,7 +15,6 @@ export abstract class IdentityRepository {
   abstract account(
     key: { email: string } | { id: string },
   ): Promise<IdentityAccount | null>;
-  abstract recoveryAccount(secretHash: string): Promise<IdentityAccount | null>;
   abstract issue(
     input: IdentityProof,
     operationId?: string,

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { timingSafeEqual } from "node:crypto";
 import {
   IDENTITY_COOLDOWN_MS,
+  IDENTITY_DAILY_MAX,
   IDENTITY_MAX_ATTEMPTS,
   IDENTITY_TTL_MS,
   normalizeBrazilMobile,
@@ -83,19 +84,6 @@ export class PrismaIdentityRepository extends IdentityRepository {
       await tx.$queryRaw<{ now: Date }[]>`SELECT SYSUTCDATETIME() AS [now]`
     )[0].now;
   }
-  async recoveryAccount(secretHash: string) {
-    const row = await this.prisma.orm().identityChallenge.findFirst({
-      where: {
-        purpose: "PASSWORD_RESET",
-        secretHash,
-        consumedAt: null,
-        deliveryState: "SENT",
-        user: { isActive: true },
-      },
-      select: { user: { select: accountFields } },
-    });
-    return row?.user ?? null;
-  }
   issue(input: IdentityProof, operationId?: string) {
     return this.transaction(async (tx) => {
       const now = await this.lock(tx, input);
@@ -151,6 +139,15 @@ export class PrismaIdentityRepository extends IdentityRepository {
           now.getTime() - recent[0].createdAt.getTime() < IDENTITY_COOLDOWN_MS)
       )
         return null;
+      // A daily cap bounds code guessing to IDENTITY_DAILY_MAX * attempts.
+      const daily = await tx.identityChallenge.count({
+        where: {
+          recipientHash: input.recipientHash,
+          purpose: input.purpose,
+          createdAt: { gt: new Date(now.getTime() - 86400000) },
+        },
+      });
+      if (daily >= IDENTITY_DAILY_MAX) return null;
       await tx.identityChallenge.updateMany({
         where: {
           userId: input.userId,

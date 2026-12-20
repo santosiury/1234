@@ -37,10 +37,10 @@ export class IdentityApi {
       email: email.trim().toLowerCase(),
     });
   }
-  static reset(email: string, token: string, password: string) {
+  static reset(email: string, code: string, password: string) {
     return new AuthApi().request("password/reset", {
       email: email.trim().toLowerCase(),
-      token,
+      code,
       password,
     });
   }

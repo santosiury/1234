@@ -1,13 +1,18 @@
 import { z } from "zod";
-import { emailSchema, passwordSchema } from "./auth.validation";
+import {
+  emailSchema,
+  passwordSchema,
+  personalPassword,
+} from "./auth.validation";
 export const recoveryRequestSchema = z.object({ email: emailSchema }).strict();
 export const resetPasswordSchema = z
   .object({
     email: emailSchema,
-    token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    code: z.string().regex(/^\d{6}$/),
     password: passwordSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => personalPassword(v.password, [v.email], ctx));
 export const verificationCodeSchema = z
   .object({ code: z.string().regex(/^\d{6}$/) })
   .strict();

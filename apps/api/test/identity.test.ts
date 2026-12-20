@@ -60,7 +60,7 @@ test("versioned registration validates contact for client, provider and both; le
     }),
   );
 });
-test("public recovery is neutral for existing, disabled, unknown and failed delivery, and never returns a token", async () => {
+test("public recovery is neutral for existing, disabled, unknown and failed delivery, and never returns the code", async () => {
   const f = await identityFixture();
   for (const email of [registration.email, "unknown@example.test"])
     assert.deepEqual(await f.service.requestRecovery(email), {
@@ -68,8 +68,12 @@ test("public recovery is neutral for existing, disabled, unknown and failed deli
     });
   await f.queue.idle();
   assert.equal(f.delivery.sent.length, 1);
-  assert.match(f.delivery.sent[0].secret, /^[A-Za-z0-9_-]{43}$/);
-  assert.ok(!JSON.stringify(f.repo.rows).includes(f.delivery.sent[0].secret));
+  assert.match(f.delivery.sent[0].secret, /^\d{6}$/);
+  assert.ok(
+    !JSON.stringify(f.repo.rows).includes(
+      JSON.stringify(f.delivery.sent[0].secret),
+    ),
+  );
   f.repo.now += 61000;
   f.delivery.fail = true;
   assert.deepEqual(await f.service.requestRecovery(registration.email), {
@@ -113,13 +117,17 @@ test("SMS can remain unavailable while email verification works; WhatsApp declar
   await f.service.confirm(f.id, "EMAIL_VERIFY", f.delivery.sent[0].secret);
   assert.equal((await f.service.status(f.id)).phoneVerified, false);
 });
-test("reset is Argon2id, single-use and revokes every session including access authorization", async () => {
+test("reset is Argon2id, single-use, revokes every session including access authorization and warns by e-mail", async () => {
   const f = await identityFixture();
   await f.auth.createSession(f.id, "hash", new Date());
   await f.service.requestRecovery(registration.email);
   await f.queue.idle();
   const token = f.delivery.sent[0].secret;
+  assert.deepEqual(f.delivery.notices, []);
   await f.service.reset(registration.email, token, "uma nova senha bem segura");
+  assert.deepEqual(f.delivery.notices, [
+    { destination: registration.email, kind: "PASSWORD_CHANGED" },
+  ]);
   const hash = f.auth.users.get(registration.email)!.passwordHash;
   assert.match(hash, /^\$argon2id\$/);
   assert.equal(await passwords.verify(hash, registration.password), false);
@@ -251,7 +259,7 @@ test("HMAC binds purpose, user and recipient; raw hashes do not enable guessing 
 });
 test("input schemas reject spoofed identities, weak passwords and cross-purpose token shapes", () => {
   for (const body of [
-    { email: registration.email, token: "x".repeat(43), password: "short" },
+    { email: registration.email, code: "123456", password: "short" },
     {
       email: registration.email,
       token: "123456",
@@ -259,7 +267,17 @@ test("input schemas reject spoofed identities, weak passwords and cross-purpose 
     },
     {
       email: registration.email,
-      token: "x".repeat(43),
+      code: "x".repeat(43),
+      password: registration.password,
+    },
+    {
+      email: registration.email,
+      code: "12345",
+      password: registration.password,
+    },
+    {
+      email: registration.email,
+      code: "123456",
       password: registration.password,
       userId: "other",
     },

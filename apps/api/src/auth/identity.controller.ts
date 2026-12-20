@@ -74,19 +74,19 @@ export class IdentityController {
   @HttpCode(200)
   @ApiOperation({
     summary:
-      "Token opaco exclusivo, até 15 minutos, uso único; troca Argon2id e revoga todas as sessões atomicamente. Não autentica automaticamente.",
+      "Código de 6 dígitos enviado por e-mail, até 15 minutos, uso único e até 5 tentativas; troca Argon2id, revoga todas as sessões atomicamente e avisa por e-mail. Não autentica automaticamente.",
   })
   @ApiBody({
     schema: {
       type: "object",
       additionalProperties: false,
-      required: ["email", "token", "password"],
+      required: ["email", "code", "password"],
       properties: {
         email: { type: "string", format: "email" },
-        token: {
+        code: {
           type: "string",
           writeOnly: true,
-          pattern: "^[A-Za-z0-9_-]{43}$",
+          pattern: "^\\d{6}$",
         },
         password: {
           type: "string",
@@ -104,7 +104,7 @@ export class IdentityController {
   })
   resetPassword(@Body() body: unknown) {
     const v = parseInput(resetPasswordSchema, body);
-    return this.identity.reset(v.email, v.token, v.password);
+    return this.identity.reset(v.email, v.code, v.password);
   }
   @Header("Cache-Control", "no-store")
   @Get("identity")

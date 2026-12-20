@@ -70,7 +70,7 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
       setMessage("As senhas não são iguais. Confira a confirmação da senha.");
       return;
     }
-    const problem = register ? passwordProblem(password) : null;
+    const problem = register ? passwordProblem(password, [email, name]) : null;
     if (problem) {
       setMessage(problem);
       return;
@@ -246,8 +246,8 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
           )}
           {provider && (
             <Text style={ui.text}>
-              Cadastre seus serviços e as regiões que você atende para começar
-              a receber pedidos.
+              Cadastre seus serviços e as regiões que você atende para começar a
+              receber pedidos.
             </Text>
           )}
         </View>
