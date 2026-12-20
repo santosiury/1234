@@ -1,4 +1,5 @@
 import { ModerationModule } from "./moderation/moderation.module";
+import { FinanceModule } from "./finance/finance.module";
 import { CatalogModerationModule } from "./catalog-moderation/catalog-moderation.module";
 import { FraudSignalsModule } from "./fraud-signals/fraud-signals.module";
 import { AdminModule } from "./admin/admin.module";
@@ -30,6 +31,7 @@ import { validateEnvironment } from "./config";
     ModerationModule,
     CatalogModerationModule,
     FraudSignalsModule,
+    FinanceModule,
   ],
 })
 export class AppModule {}

@@ -30,6 +30,12 @@ model User {
   participantReviewsWritten ParticipantReview[] @relation("ParticipantReviewAuthor")
   participantReviewsReceived ParticipantReview[] @relation("ParticipantReviewSubject")
   reputationBatches ReputationBatch[]
+  financeEntries FinanceEntry[]
+  financeRevisions FinanceEntryRevision[]
+  financeJobs FinanceJob[]
+  financeClients FinanceClient[]
+  financeIssuer FinanceIssuer?
+  financeReceipts FinanceReceipt[]
   id              String           @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   email           String           @unique @db.NVarChar(254)
   displayName     String           @db.NVarChar(120)
@@ -172,6 +178,7 @@ model ServiceRequest {
   reviewWindow ReviewWindow?
   participantReviews ParticipantReview[]
   review ServiceReview?
+  financeEntries FinanceEntry[]
   id String @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   clientUserId String @db.UniqueIdentifier
   providerUserId String @db.UniqueIdentifier
@@ -527,4 +534,177 @@ model CatalogHide {
 
   @@index([providerId, liftedAt])
   @@index([serviceId, liftedAt])
+}
+
+/// Phase 3.4: one entry of the provider private finance ledger (current state).
+/// Money in integer centavos; calendar dates without time. Trashed entries keep
+/// deletedAt and are purged after 30 days; see the migration triggers.
+model FinanceEntry {
+  id            String                 @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  userId        String                 @db.UniqueIdentifier
+  kind          String                 @db.NVarChar(16)
+  amountCents   Int
+  occurredOn    DateTime               @db.Date
+  description   String                 @db.NVarChar(120)
+  category      String                 @db.NVarChar(32)
+  paymentMethod String?                @db.NVarChar(16)
+  clientName    String?                @db.NVarChar(80)
+  /// Phase 3.4 round 4: expenses only, where it was bought or who will be paid
+  /// ("Onde comprou?", e.g. a hardware store).
+  supplierName  String?                @db.NVarChar(80)
+  status        String                 @db.NVarChar(16)
+  dueOn         DateTime?              @db.Date
+  receivedOn    DateTime?              @db.Date
+  /// Phase 3.4 payables: the day an expense was actually paid (cash basis).
+  paidOn        DateTime?              @db.Date
+  requestId     String?                @db.UniqueIdentifier
+  /// Installments of one purchase share a group; number and count never change.
+  groupId       String?                @db.UniqueIdentifier
+  installment   Int?                   @db.SmallInt
+  installments  Int?                   @db.SmallInt
+  /// Phase 3.4 round 3: a service done outside the app ("serviço de fora").
+  /// Set on creation only; never together with requestId.
+  jobId         String?                @db.UniqueIdentifier
+  /// Phase 3.4 round 5: a client the provider registered (incomes only).
+  /// Editable; clientName keeps the name as it was when the entry was saved.
+  clientId      String?                @db.UniqueIdentifier
+  deletedAt     DateTime?              @db.DateTime2
+  version       Int                    @default(1)
+  createdAt     DateTime               @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updatedAt     DateTime               @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
+  user          User                   @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  request       ServiceRequest?        @relation(fields: [requestId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  job           FinanceJob?            @relation(fields: [jobId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  client        FinanceClient?         @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  revisions     FinanceEntryRevision[]
+  receipts      FinanceReceipt[]
+
+  @@index([userId, occurredOn])
+  @@index([userId, receivedOn])
+  @@index([userId, status, dueOn])
+  @@index([userId, deletedAt])
+  @@index([userId, paidOn])
+  @@index([jobId])
+  @@index([clientId])
+}
+
+/// Phase 3.4: immutable history of every change to a FinanceEntry; it is also
+/// the idempotency record of each write (userId + idempotencyKey).
+model FinanceEntryRevision {
+  id             String       @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  entryId        String       @db.UniqueIdentifier
+  userId         String       @db.UniqueIdentifier
+  action         String       @db.NVarChar(16)
+  version        Int
+  amountCents    Int
+  occurredOn     DateTime     @db.Date
+  description    String       @db.NVarChar(120)
+  category       String       @db.NVarChar(32)
+  paymentMethod  String?      @db.NVarChar(16)
+  clientName     String?      @db.NVarChar(80)
+  supplierName   String?      @db.NVarChar(80)
+  status         String       @db.NVarChar(16)
+  dueOn          DateTime?    @db.Date
+  receivedOn     DateTime?    @db.Date
+  paidOn         DateTime?    @db.Date
+  clientId       String?      @db.UniqueIdentifier
+  idempotencyKey String       @db.UniqueIdentifier
+  payloadHash    String       @db.Char(64)
+  createdAt      DateTime     @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  entry          FinanceEntry @relation(fields: [entryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user           User         @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([userId, idempotencyKey])
+  @@unique([entryId, version])
+}
+
+/// Phase 3.4 round 3: a service the provider did outside the app, so income
+/// and expenses can be grouped ("quanto sobrou"). Only a name; created once
+/// (idempotency key), never renamed, purged only with the account.
+model FinanceJob {
+  id             String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  userId         String         @db.UniqueIdentifier
+  name           String         @db.NVarChar(80)
+  idempotencyKey String         @db.UniqueIdentifier
+  payloadHash    String         @db.Char(64)
+  createdAt      DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  user           User           @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  entries        FinanceEntry[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+}
+
+/// Phase 3.4 round 5: a client of the provider ("Clientes"), to pick on an
+/// income instead of typing the name, and for receipts. Name and, optionally,
+/// CPF (11 digits) or CNPJ (14 characters, letters allowed since 2026), stored
+/// without punctuation. Never a phone number: the client's contact from the
+/// app stays behind the request's consent rules. Editable (version moves by
+/// one); purged only with the account.
+model FinanceClient {
+  id             String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  userId         String         @db.UniqueIdentifier
+  name           String         @db.NVarChar(80)
+  document       String?        @db.VarChar(14)
+  idempotencyKey String         @db.UniqueIdentifier
+  payloadHash    String         @db.Char(64)
+  version        Int            @default(1)
+  createdAt      DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updatedAt      DateTime       @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
+  user           User           @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  entries        FinanceEntry[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, name])
+}
+
+/// Phase 3.4 round 6: who issues the receipts ("Dados do recibo"), one per
+/// provider. The name starts as the professional name; CPF (11 digits) or
+/// CNPJ (14 characters) is optional. City and state are where payments are
+/// received. Never a phone number or address.
+model FinanceIssuer {
+  userId    String   @id @db.UniqueIdentifier
+  name      String   @db.NVarChar(120)
+  document  String?  @db.VarChar(14)
+  city      String   @db.NVarChar(100)
+  state     String   @db.Char(2)
+  version   Int      @default(1)
+  createdAt DateTime @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updatedAt DateTime @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
+  user      User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// Phase 3.4 round 6: a receipt the provider gives the client for a received
+/// income (Código Civil, art. 320). It keeps a copy of what it says when it
+/// was issued and never changes; it can only be canceled, once. Numbers are
+/// sequential per provider and never reused. At most one active receipt per
+/// income (filtered unique index in the migration); while it is active the
+/// income keeps what the receipt says (FinanceEntry_ReceiptLock).
+model FinanceReceipt {
+  id             String       @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  userId         String       @db.UniqueIdentifier
+  entryId        String       @db.UniqueIdentifier
+  number         Int
+  code           String       @unique @db.Char(10)
+  amountCents    Int
+  paidOn         DateTime     @db.Date
+  description    String       @db.NVarChar(120)
+  payerName      String       @db.NVarChar(80)
+  payerDocument  String?      @db.VarChar(14)
+  paymentMethod  String?      @db.NVarChar(16)
+  issuerName     String       @db.NVarChar(120)
+  issuerDocument String?      @db.VarChar(14)
+  city           String       @db.NVarChar(100)
+  state          String       @db.Char(2)
+  issuedAt       DateTime     @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  canceledAt     DateTime?    @db.DateTime2
+  cancelReason   String?      @db.NVarChar(120)
+  idempotencyKey String       @db.UniqueIdentifier
+  payloadHash    String       @db.Char(64)
+  user           User         @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  entry          FinanceEntry @relation(fields: [entryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([userId, number])
+  @@unique([userId, idempotencyKey])
+  @@index([entryId])
 }

@@ -27,7 +27,13 @@ function fixture(options: {
   const calls: string[] = [];
   let userData: Record<string, unknown> | null = null;
   let providerData: Record<string, unknown> | null = null;
+  let financeSql: { text: string; values: unknown[] } | null = null;
   const tx = {
+    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      calls.push("finance.purge");
+      financeSql = { text: strings.join("?"), values };
+      return 0;
+    },
     authCredential: {
       findUnique: async () =>
         options.storedHash === null
@@ -108,6 +114,7 @@ function fixture(options: {
     calls,
     user: () => userData,
     provider: () => providerData,
+    finance: () => financeSql,
   };
 }
 
@@ -169,7 +176,17 @@ test("deletion anonymises the user, revokes sessions and keeps history", async (
     "provider.scrub",
     "client.deactivate",
     "user.scrub",
+    "finance.purge",
   ]);
+  // The ledger goes only after the account is marked deleted (purge-guard
+  // triggers), receipts before revisions before entries before outside
+  // services, clients and the receipt data, scoped to this user only.
+  const finance = f.finance()!;
+  assert.equal(
+    finance.text,
+    "IF OBJECT_ID(N'[dbo].[FinanceEntry]', N'U') IS NOT NULL BEGIN IF OBJECT_ID(N'[dbo].[FinanceReceipt]', N'U') IS NOT NULL DELETE FROM [dbo].[FinanceReceipt] WHERE [userId] = ?; DELETE FROM [dbo].[FinanceEntryRevision] WHERE [userId] = ?; DELETE FROM [dbo].[FinanceEntry] WHERE [userId] = ?; IF OBJECT_ID(N'[dbo].[FinanceJob]', N'U') IS NOT NULL DELETE FROM [dbo].[FinanceJob] WHERE [userId] = ?; IF OBJECT_ID(N'[dbo].[FinanceClient]', N'U') IS NOT NULL DELETE FROM [dbo].[FinanceClient] WHERE [userId] = ?; IF OBJECT_ID(N'[dbo].[FinanceIssuer]', N'U') IS NOT NULL DELETE FROM [dbo].[FinanceIssuer] WHERE [userId] = ?; END",
+  );
+  assert.deepEqual(finance.values, [USER, USER, USER, USER, USER, USER]);
   assert.deepEqual(f.user(), {
     email: `excluido-${USER}@removido.omini.invalid`,
     displayName: "Usuário removido",
@@ -197,6 +214,7 @@ test("deletion skips provider writes for a client-only account", async () => {
     "session.revoke",
     "client.deactivate",
     "user.scrub",
+    "finance.purge",
   ]);
 });
 

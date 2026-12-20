@@ -1,5 +1,6 @@
 import { ClientReputation } from "../reviews/ClientReputation";
 import { RequestReviewPanel } from "../reviews/RequestReviewPanel";
+import { RequestFinancePanel } from "../finance/RequestFinancePanel";
 import { CancellationDialog } from "./CancellationDialog";
 import { useMonitorRefresh } from "./useMonitorRefresh";
 import { RequestContactPanel } from "../contact/RequestContactPanel";
@@ -622,6 +623,9 @@ function RequestDetail({ id, side }: { id: string; side: RequestParticipant }) {
               {row.description}
             </Text>
           </View>
+          {row.status === "COMPLETED" && row.viewer === "provider" && (
+            <RequestFinancePanel requestId={row.id} />
+          )}
           {row.status === "COMPLETED" && (
             <RequestReviewPanel id={row.id} version={row.version} />
           )}

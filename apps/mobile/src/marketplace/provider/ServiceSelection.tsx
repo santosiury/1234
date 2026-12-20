@@ -343,6 +343,7 @@ export function ServiceSelection({
               {(custom || !suggestions.length) && (
                 <>
                   <OminiInput
+                    wrap
                     label="Nome do outro serviço"
                     accessibilityLabel="Título do serviço"
                     value={customTitle}

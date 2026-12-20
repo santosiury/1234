@@ -41,6 +41,18 @@ import ReviewScreen from "../../app/service-review/[id]";
 import NewRequest from "../../app/service-request/new";
 import ResumeRequest from "../../app/service-request/resume";
 import Diagnostics from "../../app/internal/diagnostics";
+import * as FinanceLayout from "../../app/provider/finance/_layout";
+import FinanceSummary from "../../app/provider/finance/index";
+import FinanceEntry from "../../app/provider/finance/edit";
+import FinanceReceivables from "../../app/provider/finance/receivables";
+import FinanceTrash from "../../app/provider/finance/trash";
+import FinanceServices from "../../app/provider/finance/services";
+import FinanceService from "../../app/provider/finance/service";
+import FinanceCompare from "../../app/provider/finance/compare";
+import FinanceClients from "../../app/provider/finance/clients";
+import FinanceOverdue from "../../app/provider/finance/overdue";
+import FinanceReceipt from "../../app/provider/finance/receipt";
+import FinanceIssuer from "../../app/provider/finance/issuer";
 export const routes = {
   _layout: Root,
   index: Welcome,
@@ -71,6 +83,18 @@ export const routes = {
   "provider/areas/_layout": AreasLayout,
   "provider/areas/index": CanonicalAreas,
   "provider/areas/edit": CanonicalAreaForm,
+  "provider/finance/_layout": FinanceLayout,
+  "provider/finance/index": FinanceSummary,
+  "provider/finance/edit": FinanceEntry,
+  "provider/finance/receivables": FinanceReceivables,
+  "provider/finance/trash": FinanceTrash,
+  "provider/finance/services": FinanceServices,
+  "provider/finance/service": FinanceService,
+  "provider/finance/compare": FinanceCompare,
+  "provider/finance/clients": FinanceClients,
+  "provider/finance/overdue": FinanceOverdue,
+  "provider/finance/receipt": FinanceReceipt,
+  "provider/finance/issuer": FinanceIssuer,
   "professional/[id]": Detail,
   "catalog/results": Results,
   "+not-found": NotFound,

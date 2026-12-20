@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from "@testing-library/react-native";
 import { PasswordInput } from "../src/components/PasswordInput";
+import { OminiInput } from "../src/components/ui";
 import { CityPicker } from "../src/location/CityPicker";
 import * as locations from "../src/location/municipalities";
 import { passwordProblem } from "@omini/shared";
@@ -191,3 +192,22 @@ test.each([false, true])(
     expect(http).not.toHaveBeenCalled();
   },
 );
+
+test("a wrapping field shows long text on more lines, closes on Enter and never stores a line break", async () => {
+  const change = jest.fn();
+  await render(
+    <>
+      <OminiInput label="Descrição" wrap value="" onChangeText={change} />
+      <OminiInput label="E-mail" value="" onChangeText={() => {}} />
+    </>,
+  );
+  const wrapped = screen.getByLabelText("Descrição");
+  expect(wrapped.props.multiline).toBe(true);
+  expect(wrapped.props.scrollEnabled).toBe(false);
+  expect(wrapped.props.submitBehavior).toBe("blurAndSubmit");
+  expect(wrapped.props.returnKeyType).toBe("done");
+  await fireEvent.changeText(wrapped, "Tomada para\nar-condicionado\r\n e chuveiro");
+  expect(change).toHaveBeenLastCalledWith("Tomada para ar-condicionado  e chuveiro");
+  // Other fields keep one line.
+  expect(screen.getByLabelText("E-mail").props.multiline).toBeFalsy();
+});

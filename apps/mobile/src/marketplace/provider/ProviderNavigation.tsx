@@ -22,6 +22,7 @@ const destinations = [
     label: "Solicitações",
     icon: "file-tray-outline",
   },
+  { path: "/provider/finance", label: "Finanças", icon: "wallet-outline" },
   { path: "/provider/account", label: "Minha conta", icon: "person-outline" },
 ] as const;
 type Destination = (typeof destinations)[number]["path"];
@@ -41,12 +42,19 @@ export function ProviderNavigation() {
       : pathname === "/provider/requests" ||
           pathname.startsWith("/provider/requests/")
         ? "/provider/requests"
-        : "/provider";
+        : pathname === "/provider/finance" ||
+            pathname.startsWith("/provider/finance/")
+          ? "/provider/finance"
+          : "/provider";
+  // Finance exists only for a real account; the demo has no ledger.
+  const items = destinations.filter(
+    (item) => item.path !== "/provider/finance" || catalogSource === "real",
+  );
   function open(path: Destination) {
     if (pathname === path) return;
     if (path === "/provider") router.dismissTo(path, { withAnchor: true });
     else if (pathname === "/provider") router.push(path, { withAnchor: true });
-    // Replace sibling sections: requests/account must never become each other's back destination.
+    // Replace sibling sections: requests/finance/account must never become each other's back destination.
     else router.replace(path, { withAnchor: true });
   }
   return (
@@ -56,7 +64,7 @@ export function ProviderNavigation() {
         accessibilityLabel="Navegação do espaço profissional"
         style={[styles.bar, largeText && styles.largeBar]}
       >
-        {destinations.map((item) => {
+        {items.map((item) => {
           const selected = active === item.path;
           return (
             <Pressable

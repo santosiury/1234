@@ -296,6 +296,7 @@ function AuthFormFields({ register = false }: { register?: boolean }) {
         <>
           {register && (
             <OminiInput
+              wrap
               label="Seu nome"
               icon="person-outline"
               accessibilityLabel="Nome"

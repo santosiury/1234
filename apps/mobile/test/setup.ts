@@ -9,3 +9,12 @@ jest.mock("expo-secure-store", () => ({
 jest.mock("expo-crypto", () => ({
   randomUUID: () => mockRandomUUID(),
 }));
+
+jest.mock("expo-print", () => ({
+  printToFileAsync: jest.fn(async () => ({ uri: "file:///recibo.pdf", numberOfPages: 1 })),
+}));
+
+jest.mock("expo-sharing", () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => undefined),
+}));
