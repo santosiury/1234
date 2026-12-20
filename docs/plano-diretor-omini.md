@@ -66,6 +66,24 @@
   2. **Associated Domains** (`webcredentials`) ligando o app ao domínio, para o iPhone sugerir e guardar senha forte;
   3. e-mail de aviso sempre que a senha for trocada.
 
+## Prontidão para as lojas — diagnóstico guardado (2026-12-20)
+
+Revisão de um roteiro externo ("App Store Compliance, Mobile Security & Release Management"). **Decisão do responsável: adiar para depois das próximas fases e retomar depois.** Nada disso foi iniciado. Frase para retomar: **"Retomar a prontidão para as lojas"**.
+
+**Já atendido:** exclusão de conta no app; Argon2id, sessões de 15 min com rotação e revogação; recuperação por código, aviso de troca e senhas proibidas (Bloco 1 da 3.5); tokens no Keychain/Keystore (`expo-secure-store`); denúncia, bloqueio e painel de moderação (3.0, `apps/admin`); autorização por dono do recurso no servidor; CI com tipos, lint, testes, migrations, busca de segredos e exportação Android/iOS; nenhuma permissão sensível (localização, câmera, rastreamento); e-mail com domínio próprio, DKIM e DMARC.
+
+**Falta — P0 (bloqueia publicação):** contas de desenvolvedor Apple/Google (decisão pessoa física × empresa, CNPJ/D-U-N-S); política de privacidade e termos com URL pública (rascunho técnico + revisão jurídica); página web de pedido de exclusão (exigência do Google); EAS, assinaturas, TestFlight e teste fechado; API em produção com HTTPS, backup externo e restauração testada; contas de demonstração para revisores.
+**Falta — P1:** ambientes dev/homologação/produção separados no app; recuperação liberada em produção; monitoramento mínimo (queda da API e travamentos do app); encerramento organizado da API e rotação de logs; registro da versão dos termos aceita; formulários Data Safety / App Privacy; Associated Domains.
+**P2/P3:** testes de carga, DMARC `quarantine`, verificação por SMS, exportação de dados.
+
+**Pontos de atenção a decidir cedo na retomada:**
+1. Identificador do app: `com.omini.app` não tem disponibilidade confirmada e é permanente no Google após a 1ª publicação. Recomendação: `cloud.omini.app` (domínio próprio), trocar antes de qualquer cadastro.
+2. Conta pessoal no Google exige teste fechado com testadores mínimos por um período (≈12 pessoas por 14 dias, a confirmar) — planejar com antecedência.
+3. Planos/destaques da 3.3 são produto digital: provável exigência de cobrança da loja (Apple 3.1.1 / Google Play Billing); conferir as regras vigentes no Brasil antes de desenhar a 3.3.
+4. Confirmar nas fontes oficiais valores (US$ 25 Google, US$ 99/ano Apple) e requisitos.
+
+**Como encaixar (sem numeração paralela):** blocos da Fase 3.5 — 2: identidade do app e ambientes; 3: privacidade (inventário, política, termos, aceite, página de exclusão); 4: infraestrutura na VPS; 5: contas, builds e testes de loja; 6: material das lojas, revisores e checklist de lançamento. Documentação no padrão atual (`docs/fase-*.md`), sem criar a árvore paralela de ~20 arquivos sugerida pelo roteiro externo.
+
 ## Correções e melhorias incorporadas ao plano
 
 1. **Ponto de retomada atualizado.** A "AÇÃO IMEDIATA" do plano original (build da 2.8) não vale mais. A ação atual é escolher a próxima entrega (ver abaixo).
