@@ -48,6 +48,7 @@ export default function ProviderLayout() {
           name="requests"
           options={{ title: "Solicitações recebidas" }}
         />
+        <Stack.Screen name="finance" options={{ title: "Finanças" }} />
       </Stack>
       <ProviderNavigation />
     </View>

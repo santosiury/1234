@@ -108,7 +108,8 @@ export type HelpTopic =
   | "areas"
   | "service-form"
   | "area-form"
-  | "profile-form";
+  | "profile-form"
+  | "finance";
 const help: Record<HelpTopic, { title: string; text: string }[]> = {
   requests: [
     {
@@ -204,6 +205,20 @@ const help: Record<HelpTopic, { title: string; text: string }[]> = {
     {
       title: "Cobertura municipal",
       text: "Cada cidade cadastrada inclui atendimento em todo o município. Você pode adicionar outros locais depois.",
+    },
+  ],
+  finance: [
+    {
+      title: "Para que serve?",
+      text: "Anote o que você recebe e o que gasta no trabalho para saber quanto sobrou no mês. Só você vê esses dados; eles não aparecem para clientes nem no seu perfil.",
+    },
+    {
+      title: "Recebido e a receber",
+      text: "Use Já recebi quando o dinheiro entrou. Use Vou receber para combinar uma data; quando o cliente pagar, toque em Marcar como recebido. O valor entra no mês em que foi recebido.",
+    },
+    {
+      title: "Excluí sem querer",
+      text: "Lançamentos excluídos ficam em Excluídos recentemente por 30 dias e podem ser restaurados. Depois disso, são apagados de vez.",
     },
   ],
   "profile-form": [

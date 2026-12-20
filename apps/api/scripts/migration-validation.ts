@@ -46,7 +46,7 @@ export async function validateInitialMigration(
     assert.equal(
       [
         ...body.matchAll(
-          /^\s*\[\w+\] (?:NVARCHAR|CHAR|UNIQUEIDENTIFIER|DATETIME2|BIT|INT)\b/gm,
+          /^\s*\[\w+\] (?:NVARCHAR|CHAR|UNIQUEIDENTIFIER|DATETIME2|BIT|INT|DATE)\b/gm,
         ),
       ].length,
       scalars.length,

@@ -8,6 +8,7 @@ const env: NodeJS.ProcessEnv = {
   PERSISTENCE_ENABLED: "false",
   DB_DIAGNOSTICS_ENABLED: "false",
   REVIEWS_V2_ENABLED: "false",
+  FINANCE_ENABLED: "false",
   IDENTITY_ENABLED: "false",
   IDENTITY_EMAIL_TRANSPORT: "disabled",
   IDENTITY_SMS_TRANSPORT: "disabled",

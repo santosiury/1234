@@ -139,7 +139,7 @@ export class MarketplaceHttp {
   constructor(
     private readonly baseUrl: () => string | undefined = () =>
       process.env.EXPO_PUBLIC_API_URL,
-    private readonly feature: "catalog" | "requests" = "catalog",
+    private readonly feature: "catalog" | "requests" | "finance" = "catalog",
   ) {}
   async request(
     path: string,
@@ -198,7 +198,9 @@ export class MarketplaceHttp {
           "NETWORK",
           this.feature === "requests"
             ? "Não foi possível conectar às solicitações. Verifique a rede e tente novamente."
-            : "Não foi possível conectar ao catálogo. Verifique a rede e tente novamente.",
+            : this.feature === "finance"
+              ? "Não foi possível conectar às suas finanças. Verifique a rede e tente novamente."
+              : "Não foi possível conectar ao catálogo. Verifique a rede e tente novamente.",
         );
       }
       if (!response.ok) {
@@ -217,7 +219,9 @@ export class MarketplaceHttp {
           messages[code] ??
             (this.feature === "requests"
               ? "As solicitações estão temporariamente indisponíveis. Tente novamente."
-              : "O catálogo está temporariamente indisponível. Tente novamente."),
+              : this.feature === "finance"
+                ? "As finanças estão temporariamente indisponíveis. Tente novamente."
+                : "O catálogo está temporariamente indisponível. Tente novamente."),
         );
       }
       // 204: the action succeeded and there is nothing to read.

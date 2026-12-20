@@ -169,6 +169,7 @@ function ServiceForm({
         )}
       </View>
       <OminiInput
+        wrap
         label="Como você chama esse serviço?"
         accessibilityLabel="Título do serviço"
         placeholder="Ex.: Instalação de tomadas"
@@ -265,6 +266,7 @@ function ProfileForm({
         onBack={exit.leave}
       />
       <OminiInput
+        wrap
         label="Nome profissional"
         accessibilityLabel="Nome profissional"
         hint="Use o nome pelo qual seus clientes conhecem você."

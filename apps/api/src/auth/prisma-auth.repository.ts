@@ -384,6 +384,13 @@ export class PrismaAuthRepository extends AuthRepository {
             deletedAt: now,
           },
         });
+        // Phase 3.4: the private finance ledger leaves with the account (LGPD),
+        // revisions first (FK). It runs after deletedAt is set because the
+        // purge-guard triggers refuse it otherwise, and it is skipped where the
+        // finance migration was never applied. Receipts go first (they
+        // reference the entries); outside services, clients and the receipt
+        // data go last, each only where its later migration exists.
+        await tx.$executeRaw`IF OBJECT_ID(N'[dbo].[FinanceEntry]', N'U') IS NOT NULL BEGIN IF OBJECT_ID(N'[dbo].[FinanceReceipt]', N'U') IS NOT NULL DELETE FROM [dbo].[FinanceReceipt] WHERE [userId] = ${userId}; DELETE FROM [dbo].[FinanceEntryRevision] WHERE [userId] = ${userId}; DELETE FROM [dbo].[FinanceEntry] WHERE [userId] = ${userId}; IF OBJECT_ID(N'[dbo].[FinanceJob]', N'U') IS NOT NULL DELETE FROM [dbo].[FinanceJob] WHERE [userId] = ${userId}; IF OBJECT_ID(N'[dbo].[FinanceClient]', N'U') IS NOT NULL DELETE FROM [dbo].[FinanceClient] WHERE [userId] = ${userId}; IF OBJECT_ID(N'[dbo].[FinanceIssuer]', N'U') IS NOT NULL DELETE FROM [dbo].[FinanceIssuer] WHERE [userId] = ${userId}; END`;
         return { status: "done" };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

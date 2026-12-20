@@ -185,9 +185,18 @@ test("connection and disconnect failures do not leak driver messages in warnings
 });
 
 test("generated SQL Server client preserves business models and adds auth without connecting", async () => {
-  // 18 business/identity models plus the two Phase 3.0/3.1 admin tables.
-  assert.equal(Object.keys(Prisma.ModelName).length, 28);
+  // 18 business/identity models, the Phase 3.0/3.1 tables and the six
+  // Phase 3.4 finance tables.
+  assert.equal(Object.keys(Prisma.ModelName).length, 34);
   assert.ok(Prisma.ModelName.CatalogHide);
+  assert.ok(
+    Prisma.ModelName.FinanceEntry &&
+      Prisma.ModelName.FinanceEntryRevision &&
+      Prisma.ModelName.FinanceJob &&
+      Prisma.ModelName.FinanceClient &&
+      Prisma.ModelName.FinanceIssuer &&
+      Prisma.ModelName.FinanceReceipt,
+  );
   assert.ok(
     Prisma.ModelName.AccountSanction &&
       Prisma.ModelName.SanctionAppeal &&

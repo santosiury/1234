@@ -36,6 +36,11 @@ export function validateEnvironment(env: Record<string, unknown>) {
     throw new Error("Invalid NODE_ENV");
   const auth = flag("AUTH_ENABLED");
   const reviewsV2 = flag("REVIEWS_V2_ENABLED");
+  const finance = flag("FINANCE_ENABLED");
+  if (finance && (!auth || !persistence))
+    throw new Error(
+      "FINANCE_ENABLED requires AUTH_ENABLED and PERSISTENCE_ENABLED",
+    );
   if (
     auth &&
     (!persistence ||
@@ -73,6 +78,7 @@ export function validateEnvironment(env: Record<string, unknown>) {
     ...identityConfiguration(env, flag("IDENTITY_ENABLED")),
     AUTH_ENABLED: auth,
     REVIEWS_V2_ENABLED: reviewsV2,
+    FINANCE_ENABLED: finance,
     PORT: port,
     CORS_ORIGINS: origins,
     NODE_ENV: nodeEnv,

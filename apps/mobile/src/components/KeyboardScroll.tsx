@@ -28,6 +28,7 @@ export function KeyboardScroll({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null),
     focused = useRef<ComponentRef<typeof TextInput> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const offset = useRef(0);
   function reveal(input: ComponentRef<typeof TextInput> | null) {
     focused.current = input;
     if (timer.current) clearTimeout(timer.current);
@@ -38,6 +39,22 @@ export function KeyboardScroll({
         !focused.current.isFocused()
       )
         return;
+      if (Platform.OS === "ios") {
+        // React Native's helper assumes the scroll view starts at the top of
+        // the screen; ours starts below the safe area (notch), which left the
+        // focused field under the keyboard. Measure on screen instead.
+        const keyboardTop = Keyboard.metrics()?.screenY;
+        if (keyboardTop == null) return; // keyboardDidShow reveals it again
+        focused.current.measureInWindow((_x, y, _width, height) => {
+          const hidden = y + height + theme.space.lg - keyboardTop;
+          if (hidden > 0)
+            scroll.current?.scrollTo({
+              y: offset.current + hidden,
+              animated: true,
+            });
+        });
+        return;
+      }
       const handle = findNodeHandle(focused.current);
       if (handle != null)
         scroll.current?.scrollResponderScrollNativeHandleToKeyboard(
@@ -65,6 +82,11 @@ export function KeyboardScroll({
         <ScrollView
           {...props}
           ref={scroll}
+          scrollEventThrottle={props.scrollEventThrottle ?? 16}
+          onScroll={(event) => {
+            offset.current = event.nativeEvent.contentOffset.y;
+            props.onScroll?.(event);
+          }}
           automaticallyAdjustKeyboardInsets={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={

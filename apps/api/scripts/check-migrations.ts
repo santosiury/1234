@@ -1,11 +1,18 @@
 import { validateCatalogHidesMigration } from "./catalog-hides-migration-validation";
+import { validateFinanceMigration } from "./finance-migration-validation";
+import { validateFinancePayablesMigration } from "./finance-payables-migration-validation";
+import { validateFinanceJobsMigration } from "./finance-jobs-migration-validation";
+import { validateFinanceSupplierMigration } from "./finance-supplier-migration-validation";
+import { validateFinanceClientsMigration } from "./finance-clients-migration-validation";
+import { validateFinanceReceiptsMigration } from "./finance-receipts-migration-validation";
 import { validateAccountDeletionMigration } from "./account-deletion-migration-validation";
 import { validateSanctionsMigration } from "./sanctions-migration-validation";
 import { validateModerationMigration } from "./moderation-migration-validation";
 import { validateAdminMigration } from "./admin-migration-validation";
 import { validateProtectedReviewsMigration } from "./protected-reviews-migration-validation";
 import { validateIdentityMigration } from "./identity-migration-validation";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { validateUniqueObjectNames } from "./migration-object-names";
 import { validateCancellationMigration } from "./cancellation-migration-validation";
 import { validateInitialMigration } from "./migration-validation";
 async function main() {
@@ -147,9 +154,13 @@ async function main() {
   console.log(
     "Catalog hides migration contract passed (lift-once hides, one active per target); SQL was NOT executed.",
   );
+  const phase31AccountDeletion = await readFile(
+    "prisma/history/phase31-account-deletion.prisma.snapshot",
+    "utf8",
+  );
   await validateAccountDeletionMigration(
     phase30CatalogHides,
-    current,
+    phase31AccountDeletion,
     await readFile(
       "prisma/migrations/20261214000000_account_deletion/migration.sql",
       "utf8",
@@ -157,6 +168,106 @@ async function main() {
   );
   console.log(
     "Account deletion migration contract passed (additive deletedAt column only); SQL was NOT executed.",
+  );
+  const phase34FinanceLedger = await readFile(
+    "prisma/history/phase34-finance-ledger.prisma.snapshot",
+    "utf8",
+  );
+  await validateFinanceMigration(
+    phase31AccountDeletion,
+    phase34FinanceLedger,
+    await readFile(
+      "prisma/migrations/20261217000000_finance_ledger/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Finance ledger migration contract passed (integer cents, append-only revisions, purge guards); SQL was NOT executed.",
+  );
+  const phase34FinancePayables = await readFile(
+    "prisma/history/phase34-finance-payables.prisma.snapshot",
+    "utf8",
+  );
+  await validateFinancePayablesMigration(
+    phase34FinanceLedger,
+    phase34FinancePayables,
+    await readFile(
+      "prisma/migrations/20261218000000_finance_payables/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Finance payables migration contract passed (nullable columns, paidOn backfill only, triggers re-enabled); SQL was NOT executed.",
+  );
+  const phase34FinanceJobs = await readFile(
+    "prisma/history/phase34-finance-jobs.prisma.snapshot",
+    "utf8",
+  );
+  await validateFinanceJobsMigration(
+    phase34FinancePayables,
+    phase34FinanceJobs,
+    await readFile(
+      "prisma/migrations/20261219000000_finance_jobs/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Finance jobs migration contract passed (new owned table, nullable link, no existing row changed); SQL was NOT executed.",
+  );
+  const phase34FinanceSupplier = await readFile(
+    "prisma/history/phase34-finance-supplier.prisma.snapshot",
+    "utf8",
+  );
+  await validateFinanceSupplierMigration(
+    phase34FinanceJobs,
+    phase34FinanceSupplier,
+    await readFile(
+      "prisma/migrations/20261220000000_finance_supplier/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Finance supplier migration contract passed (two nullable one-line columns, expenses only); SQL was NOT executed.",
+  );
+  const phase34FinanceClients = await readFile(
+    "prisma/history/phase34-finance-clients.prisma.snapshot",
+    "utf8",
+  );
+  await validateFinanceClientsMigration(
+    phase34FinanceSupplier,
+    phase34FinanceClients,
+    await readFile(
+      "prisma/migrations/20261221000000_finance_clients/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Finance clients migration contract passed (new owned table without contact data, nullable income link); SQL was NOT executed.",
+  );
+  await validateFinanceReceiptsMigration(
+    phase34FinanceClients,
+    current,
+    await readFile(
+      "prisma/migrations/20261222000000_finance_receipts/migration.sql",
+      "utf8",
+    ),
+  );
+  console.log(
+    "Finance receipts migration contract passed (issuer data and immutable receipts, cancel only, income locked while a receipt is active); SQL was NOT executed.",
+  );
+  const folders = (await readdir("prisma/migrations", { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  const names = validateUniqueObjectNames(
+    await Promise.all(
+      folders.map(async (name) => ({
+        name,
+        sql: await readFile(`prisma/migrations/${name}/migration.sql`, "utf8"),
+      })),
+    ),
+  );
+  console.log(
+    `Object names unique across ${folders.length} migrations (${names} tables, constraints and triggers); SQL was NOT executed.`,
   );
   console.log(
     "Protected review migration contract passed; SQL was NOT executed.",

@@ -381,12 +381,19 @@ export function OminiInput({
   hint,
   error,
   trailingAction,
+  wrap = false,
   ...props
 }: ComponentProps<typeof TextInput> & {
   label?: string;
   icon?: IconName;
   hint?: string;
   error?: boolean;
+  /**
+   * A one-line value (name, title, short description) that wraps onto more
+   * lines while typing, so the whole text stays visible. "Enter" closes the
+   * keyboard and a pasted line break becomes a space.
+   */
+  wrap?: boolean;
   trailingAction?: {
     label: string;
     icon: IconName;
@@ -437,6 +444,14 @@ export function OminiInput({
         )}
         <TextInput
           {...props}
+          {...(wrap && {
+            multiline: true,
+            scrollEnabled: false,
+            submitBehavior: "blurAndSubmit" as const,
+            returnKeyType: props.returnKeyType ?? "done",
+            onChangeText: (text: string) =>
+              props.onChangeText?.(text.replace(/[\r\n]+/g, " ")),
+          })}
           ref={input}
           accessibilityLabel={props.accessibilityLabel ?? label}
           placeholderTextColor={theme.colors.muted}
@@ -444,8 +459,14 @@ export function OminiInput({
           style={[
             ui.input,
             props.multiline && { minHeight: 112, textAlignVertical: "top" },
+            wrap && { paddingTop: 16, paddingBottom: 16 },
             props.style,
           ]}
+          onContentSizeChange={(e) => {
+            // A field that grows while typing must stay above the keyboard.
+            if (input.current?.isFocused()) reveal(input.current);
+            props.onContentSizeChange?.(e);
+          }}
           onFocus={(e) => {
             setFocused(true);
             reveal(input.current);
