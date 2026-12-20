@@ -95,11 +95,12 @@ test("finance migration only adds the two protected ledger tables", async () => 
 test("finance schema cannot change existing models beyond back-relations", async () => {
   const { previous, current, sql } = await sources();
   for (const changed of [
+    // Line endings follow the checkout: CRLF on Windows, LF in CI.
     current.replace(
-      "  reputationBatches ReputationBatch[]\r\n",
-      "  reputationBatches ReputationBatch[]\r\n  financeNote String? @db.NVarChar(10)\r\n",
+      /(  reputationBatches ReputationBatch\[\])(\r?\n)/,
+      "$1$2  financeNote String? @db.NVarChar(10)$2",
     ),
-    current.replace("  amountCents   Int\r\n", "  amountCents   Float\r\n"),
+    current.replace(/  amountCents   Int(\r?\n)/, "  amountCents   Float$1"),
   ]) {
     assert.notEqual(changed, current);
     await assert.rejects(validateFinanceMigration(previous, changed, sql));
@@ -143,7 +144,7 @@ test("payables migration adds nullable columns and only backfills paidOn", async
   // The schema may only gain the reviewed nullable columns.
   for (const changed of [
     current.replace("  paidOn        DateTime?", "  paidOn        DateTime"),
-    current.replace("  amountCents   Int\r\n", "  amountCents   Float\r\n"),
+    current.replace(/  amountCents   Int(\r?\n)/, "  amountCents   Float$1"),
   ]) {
     assert.notEqual(changed, current);
     await assert.rejects(validateFinancePayablesMigration(previous, changed, sql));
@@ -192,7 +193,7 @@ test("outside services migration adds one owned table and a nullable link only",
   for (const changed of [
     current.replace("  jobId         String?                @db.UniqueIdentifier", "  jobId         String                 @db.UniqueIdentifier"),
     current.replace("  name           String         @db.NVarChar(80)", "  name           String         @db.NVarChar(200)"),
-    current.replace("  amountCents   Int\r\n", "  amountCents   Float\r\n"),
+    current.replace(/  amountCents   Int(\r?\n)/, "  amountCents   Float$1"),
   ]) {
     assert.notEqual(changed, current);
     await assert.rejects(validateFinanceJobsMigration(previous, changed, sql));
