@@ -49,6 +49,13 @@ Branch: `feature/fase-3-5-infra-lancamento`, criada da `main` em `5e13bf9`. Deci
 - Botões "Enviar código", "Já tenho um código", "Não recebi o código" e, no fim, "Entrar com a senha nova". A mensagem neutra pede para olhar também o spam.
 - A checagem de senha no app usa o e-mail (e, no cadastro, o nome) da pessoa.
 
+### Ajuste depois da homologação: contatos em Minha conta
+
+A verificação do e-mail pelo código funcionou no iPhone. A do celular depende de SMS, que continua desligado no piloto. Para não parecer defeito ou pendência:
+- com o SMS desligado, "Celular: confirmação por SMS em breve" e a frase "Você não precisa fazer nada agora…"; o botão "Verificar meu celular" some e volta sozinho quando a API informar que o SMS está disponível;
+- o botão "Verificar meu e-mail" some depois que o e-mail está verificado (volta se o e-mail mudar, porque a troca desfaz a verificação);
+- o aviso de envio indisponível deixou de citar só o e-mail quando os dois estão desligados.
+
 ### Fora deste bloco
 
 - **Associated Domains (`webcredentials`)**: precisa do Team ID da Apple e do arquivo `apple-app-site-association` publicado em `https://omini.cloud/.well-known/`, ou seja, da VPS no ar. Fica para o bloco de infraestrutura.

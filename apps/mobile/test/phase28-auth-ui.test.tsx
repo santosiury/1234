@@ -365,3 +365,31 @@ test("a refused automatic entry offers the login form; a connection failure can 
   await fireEvent.press(screen.getByText("Ir para o login"));
   expect(await screen.findByText("Que bom ter você aqui")).toBeTruthy();
 });
+test("my account hides the phone check while SMS is off and the e-mail button once it is verified", async () => {
+  api.value.identityAvailable = true;
+  let status = {
+    emailVerified: false,
+    phoneVerified: false,
+    emailDeliveryAvailable: true,
+    smsDeliveryAvailable: false,
+  };
+  jest
+    .spyOn(AuthApi.prototype, "request")
+    .mockImplementation(async (path) =>
+      path === "identity" ? status : { message: "accepted" },
+    );
+  await renderRouter(routes, { initialUrl: "/login" });
+  await login();
+  await screen.findByText("De que você precisa hoje?");
+  await testRouter.push("/account");
+  await screen.findByText("Celular: confirmação por SMS em breve");
+  expect(screen.getByText("Verificar meu e-mail")).toBeTruthy();
+  expect(screen.queryByText("Verificar meu celular")).toBeNull();
+  expect(screen.getByText(/Você não precisa fazer nada agora/)).toBeTruthy();
+  status = { ...status, emailVerified: true, smsDeliveryAvailable: true };
+  await testRouter.push("/client/profile");
+  await screen.findByText("E-mail: verificado");
+  expect(screen.queryByText("Verificar meu e-mail")).toBeNull();
+  expect(await screen.findByText("Verificar meu celular")).toBeTruthy();
+  expect(screen.getByText("Celular: não verificado")).toBeTruthy();
+});

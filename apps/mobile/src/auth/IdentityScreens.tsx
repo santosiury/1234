@@ -305,31 +305,45 @@ export function VerificationSummary() {
             E-mail: {value.emailVerified ? "verificado" : "não verificado"}
           </Text>
           <Text style={ui.text}>
-            Celular: {value.phoneVerified ? "verificado" : "não verificado"}
+            Celular:{" "}
+            {value.phoneVerified
+              ? "verificado"
+              : value.smsDeliveryAvailable
+                ? "não verificado"
+                : "confirmação por SMS em breve"}
           </Text>
-          <Text style={ui.small}>
-            Informar WhatsApp não comprova a titularidade do celular.
-          </Text>
-          {(!value.emailDeliveryAvailable || !value.smsDeliveryAvailable) && (
+          {!value.phoneVerified && !value.smsDeliveryAvailable && (
             <Text style={ui.small}>
-              O envio de {!value.emailDeliveryAvailable ? "e-mail" : "SMS"}{" "}
-              ainda não está disponível.
+              Você não precisa fazer nada agora. Seu celular continua
+              funcionando para os contatos pelo WhatsApp.
             </Text>
           )}
-          {(["email", "phone"] as const).map((kind) => (
-            <PrimaryButton
-              key={kind}
-              secondary
-              title={
-                kind === "email"
-                  ? "Verificar meu e-mail"
-                  : "Verificar meu celular"
-              }
-              onPress={() =>
-                router.push({ pathname: "/verify-contact", params: { kind } })
-              }
-            />
-          ))}
+          {!value.emailDeliveryAvailable && !value.emailVerified && (
+            <Text style={ui.small}>
+              A confirmação do e-mail ainda não está disponível. Sua conta
+              continua funcionando normalmente.
+            </Text>
+          )}
+          {(["email", "phone"] as const)
+            .filter((kind) =>
+              kind === "email"
+                ? value.emailDeliveryAvailable && !value.emailVerified
+                : value.smsDeliveryAvailable && !value.phoneVerified,
+            )
+            .map((kind) => (
+              <PrimaryButton
+                key={kind}
+                secondary
+                title={
+                  kind === "email"
+                    ? "Verificar meu e-mail"
+                    : "Verificar meu celular"
+                }
+                onPress={() =>
+                  router.push({ pathname: "/verify-contact", params: { kind } })
+                }
+              />
+            ))}
         </>
       )}
       {!!message && <Feedback message={message} />}
