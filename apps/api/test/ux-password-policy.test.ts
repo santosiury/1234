@@ -28,7 +28,7 @@ for (const [password, accepted] of [
     assert.equal(
       resetPasswordSchema.safeParse({
         email: "pessoa@example.test",
-        token: "t".repeat(43),
+        code: "123456",
         password,
       }).success,
       accepted,
@@ -99,20 +99,20 @@ test("a validated eight-character reset is single-use, Argon2id and revokes all 
   await f.auth.createSession(f.id, "fixture-session", new Date());
   await f.service.requestRecovery(registration.email);
   await f.queue.idle();
-  const token = f.delivery.sent[0].secret;
+  const code = f.delivery.sent[0].secret;
   const parsed = resetPasswordSchema.parse({
     email: registration.email,
-    token,
+    code,
     password: "rio lago",
   });
-  await f.service.reset(parsed.email, parsed.token, parsed.password);
+  await f.service.reset(parsed.email, parsed.code, parsed.password);
   const hash = f.auth.users.get(registration.email)!.passwordHash;
   assert.match(hash, /^\$argon2id\$/);
   assert.equal(await passwords.verify(hash, "rio lago"), true);
   assert.equal(await passwords.verify(hash, registration.password), false);
   assert.ok([...f.auth.sessions.values()].every((v) => v.revoked));
   await assert.rejects(
-    f.service.reset(parsed.email, parsed.token, "outra frase segura"),
+    f.service.reset(parsed.email, parsed.code, "outra frase segura"),
     { code: "IDENTITY_PROOF_INVALID" },
   );
 });

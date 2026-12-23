@@ -1,6 +1,6 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { createHmac, randomBytes, randomInt } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
 import {
   RECOVERY_MESSAGE,
   type IdentityPurpose,
@@ -23,8 +23,14 @@ const invalid = () =>
     "IDENTITY_PROOF_INVALID",
     "Código inválido, expirado ou indisponível. Solicite outro código.",
   );
+/** 6 digits from an HMAC; the modulo bias over 48 bits is negligible. */
+export function recoveryCode(key: string, operationId: string) {
+  const digest = identityDigest(key, "recovery-delivery-code", operationId);
+  return String(parseInt(digest.slice(0, 12), 16) % 1000000).padStart(6, "0");
+}
 @Injectable()
 export class IdentityService {
+  private readonly logger = new Logger(IdentityService.name);
   constructor(
     @Inject(IdentityRepository) private readonly repo: IdentityRepository,
     @Inject(IdentityDelivery) private readonly delivery: IdentityDelivery,
@@ -78,19 +84,16 @@ export class IdentityService {
       purpose,
       recipient,
       recipientHash,
-      // Reset tokens have 256 bits of entropy and can be looked up without an
-      // email/account existence query. Numeric proofs additionally bind user ID.
-      secretHash:
-        purpose === "PASSWORD_RESET"
-          ? identityDigest(key, "proof", purpose, recipientHash, secret)
-          : identityDigest(
-              key,
-              "proof",
-              purpose,
-              account.id,
-              recipientHash,
-              secret,
-            ),
+      // Every proof is a 6-digit code bound to the user and the recipient.
+      // Guessing is bounded by attempts per code and codes per recipient.
+      secretHash: identityDigest(
+        key,
+        "proof",
+        purpose,
+        account.id,
+        recipientHash,
+        secret,
+      ),
     };
   }
   requestRecovery(email: string) {
@@ -119,19 +122,14 @@ export class IdentityService {
         "IDENTITY_DELIVERY_UNAVAILABLE",
         `O envio de ${channel === "SMS" ? "SMS" : "e-mail"} está indisponível.`,
       );
-    const secret =
-      purpose === "PASSWORD_RESET"
-        ? operationId
-          ? Buffer.from(
-              identityDigest(
-                this.config.getOrThrow<string>("IDENTITY_CHALLENGE_SECRET"),
-                "recovery-delivery-token",
-                operationId,
-              ),
-              "hex",
-            ).toString("base64url")
-          : randomBytes(32).toString("base64url")
-        : String(randomInt(1000000)).padStart(6, "0");
+    // Lease retries of one recovery job must resend the same code, so it is
+    // derived from the job ID instead of being stored.
+    const secret = operationId
+      ? recoveryCode(
+          this.config.getOrThrow<string>("IDENTITY_CHALLENGE_SECRET"),
+          operationId,
+        )
+      : String(randomInt(1000000)).padStart(6, "0");
     const proof = this.proof(account, purpose, secret);
     const issued = await this.repo.issue(proof, operationId);
     if (!issued) {
@@ -163,22 +161,26 @@ export class IdentityService {
     }
     await this.repo.delivered(issued.id, true);
   }
-  reset(email: string, token: string, password: string) {
+  reset(email: string, code: string, password: string) {
     return this.run(async () => {
-      const key = this.config.getOrThrow<string>("IDENTITY_CHALLENGE_SECRET");
-      const target = identityDigest(key, "target", "PASSWORD_RESET", email);
-      const account = await this.repo.recoveryAccount(
-        identityDigest(key, "proof", "PASSWORD_RESET", target, token),
-      );
+      const account = await this.repo.account({ email });
       if (
         !account ||
-        account.email.trim().toLowerCase() !== email ||
         !(await this.repo.consume(
-          this.proof(account, "PASSWORD_RESET", token),
+          this.proof(account, "PASSWORD_RESET", code),
           () => this.passwords.hash(password),
         ))
       )
         throw invalid();
+      // The new password is already saved; a failed notice must not undo it.
+      await this.delivery
+        .notify({
+          destination: account.email.trim().toLowerCase(),
+          kind: "PASSWORD_CHANGED",
+        })
+        .catch(() =>
+          this.logger.warn("Aviso de senha alterada não foi aceito."),
+        );
       return { message: "Senha redefinida. Entre novamente com a nova senha." };
     });
   }

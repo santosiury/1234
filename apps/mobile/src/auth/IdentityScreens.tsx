@@ -88,27 +88,20 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
       setMessage("As senhas não são iguais. Confira a confirmação da senha.");
       return;
     }
-    const problem = stage ? passwordProblem(password) : null;
+    if (!normalizeAccountEmail(email)) {
+      setError(true);
+      setMessage("Digite o e-mail da sua conta, por exemplo: nome@gmail.com.");
+      return;
+    }
+    if (stage && !/^\d{6}$/.test(code)) {
+      setError(true);
+      setMessage("Digite os 6 números do código que chegou no seu e-mail.");
+      return;
+    }
+    const problem = stage ? passwordProblem(password, [email]) : null;
     if (problem) {
       setError(true);
       setMessage(problem);
-      return;
-    }
-    if (
-      !normalizeAccountEmail(email) ||
-      (stage &&
-        (!/^[A-Za-z0-9_-]{43}$/.test(code) ||
-          password.length < 8 ||
-          password.length > 128 ||
-          !/\S/.test(password) ||
-          password !== confirmation))
-    ) {
-      setError(true);
-      setMessage(
-        stage
-          ? "Confira e-mail, token e confirmação da senha (8 a 128 caracteres)."
-          : "Informe um e-mail válido.",
-      );
       return;
     }
     lock.current = true;
@@ -122,12 +115,14 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
       setError(false);
       setMessage(
         stage
-          ? "Senha redefinida. Entre novamente com a nova senha."
-          : RECOVERY_MESSAGE,
+          ? "Pronto! Sua senha foi trocada. Agora entre com a senha nova."
+          : `${RECOVERY_MESSAGE} Olhe também a caixa de spam.`,
       );
       if (!stage) {
         retryAt.current = Date.now() + IDENTITY_COOLDOWN_MS;
         setWait(IDENTITY_COOLDOWN_MS / 1000);
+        // The next step is always typing the code, so go straight to it.
+        setStage(true);
       }
       if (stage) {
         setDone(true);
@@ -155,8 +150,14 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
     <ScreenContainer>
       <Header
         back
-        title={stage ? "Redefinir senha" : "Recuperar acesso"}
-        subtitle="Sua conta, protegida em cada etapa."
+        title={stage ? "Criar nova senha" : "Esqueci minha senha"}
+        subtitle={
+          done
+            ? "Sua senha nova já está valendo."
+            : stage
+              ? "Passo 2 de 2: digite o código do e-mail e a senha nova."
+              : "Passo 1 de 2: vamos mandar um código de 6 números para o seu e-mail."
+        }
       />
       {!done && (
         <>
@@ -174,14 +175,16 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
           {stage && (
             <>
               <OminiInput
-                label="Token recebido por e-mail"
-                accessibilityLabel="Token de recuperação"
+                label="Código de 6 números"
+                accessibilityLabel="Código de 6 números"
                 value={code}
-                onChangeText={setCode}
-                autoCapitalize="none"
-                autoCorrect={false}
-                maxLength={43}
+                onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
+                keyboardType="number-pad"
+                textContentType="oneTimeCode"
+                autoComplete="one-time-code"
+                maxLength={6}
                 editable={!busy}
+                hint="Ele chega no e-mail da conta e vale por 15 minutos."
               />
               <PasswordInput
                 label="Nova senha"
@@ -190,7 +193,7 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
                 onChangeText={setPassword}
                 newPassword
                 editable={!busy}
-                hint="Use de 8 a 128 caracteres. Prefira uma frase exclusiva."
+                hint="Pelo menos 8 letras. Uma frase fácil de lembrar é o melhor, como “casa amarela no morro”."
               />
               <PasswordInput
                 label="Confirmar nova senha"
@@ -208,8 +211,8 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
               stage
                 ? "Salvar nova senha"
                 : wait
-                  ? `Aguarde ${wait}s para reenviar`
-                  : "Solicitar recuperação"
+                  ? `Aguarde ${wait}s para enviar de novo`
+                  : "Enviar código"
             }
             disabled={!stage && wait > 0}
             loading={busy}
@@ -218,7 +221,7 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
           {!stage && (
             <PrimaryButton
               secondary
-              title="Já recebi o token"
+              title="Já tenho um código"
               disabled={busy}
               onPress={() => {
                 setStage(true);
@@ -229,7 +232,7 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
           {stage && (
             <PrimaryButton
               secondary
-              title="Solicitar outro token"
+              title="Não recebi o código"
               disabled={busy}
               onPress={() => {
                 setStage(false);
@@ -244,8 +247,8 @@ function RecoveryFields({ reset = false }: { reset?: boolean }) {
       )}
       {!!message && <Feedback message={message} error={error} />}
       <PrimaryButton
-        secondary
-        title="Voltar ao login"
+        secondary={!done}
+        title={done ? "Entrar com a senha nova" : "Voltar ao login"}
         disabled={busy}
         onPress={() => router.replace("/login")}
       />
@@ -302,31 +305,45 @@ export function VerificationSummary() {
             E-mail: {value.emailVerified ? "verificado" : "não verificado"}
           </Text>
           <Text style={ui.text}>
-            Celular: {value.phoneVerified ? "verificado" : "não verificado"}
+            Celular:{" "}
+            {value.phoneVerified
+              ? "verificado"
+              : value.smsDeliveryAvailable
+                ? "não verificado"
+                : "confirmação por SMS em breve"}
           </Text>
-          <Text style={ui.small}>
-            Informar WhatsApp não comprova a titularidade do celular.
-          </Text>
-          {(!value.emailDeliveryAvailable || !value.smsDeliveryAvailable) && (
+          {!value.phoneVerified && !value.smsDeliveryAvailable && (
             <Text style={ui.small}>
-              O envio de {!value.emailDeliveryAvailable ? "e-mail" : "SMS"}{" "}
-              ainda não está disponível.
+              Você não precisa fazer nada agora. Seu celular continua
+              funcionando para os contatos pelo WhatsApp.
             </Text>
           )}
-          {(["email", "phone"] as const).map((kind) => (
-            <PrimaryButton
-              key={kind}
-              secondary
-              title={
-                kind === "email"
-                  ? "Verificar meu e-mail"
-                  : "Verificar meu celular"
-              }
-              onPress={() =>
-                router.push({ pathname: "/verify-contact", params: { kind } })
-              }
-            />
-          ))}
+          {!value.emailDeliveryAvailable && !value.emailVerified && (
+            <Text style={ui.small}>
+              A confirmação do e-mail ainda não está disponível. Sua conta
+              continua funcionando normalmente.
+            </Text>
+          )}
+          {(["email", "phone"] as const)
+            .filter((kind) =>
+              kind === "email"
+                ? value.emailDeliveryAvailable && !value.emailVerified
+                : value.smsDeliveryAvailable && !value.phoneVerified,
+            )
+            .map((kind) => (
+              <PrimaryButton
+                key={kind}
+                secondary
+                title={
+                  kind === "email"
+                    ? "Verificar meu e-mail"
+                    : "Verificar meu celular"
+                }
+                onPress={() =>
+                  router.push({ pathname: "/verify-contact", params: { kind } })
+                }
+              />
+            ))}
         </>
       )}
       {!!message && <Feedback message={message} />}

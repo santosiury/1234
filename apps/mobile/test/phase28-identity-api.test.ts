@@ -17,10 +17,10 @@ test("recovery does not put credentials in navigation or public responses; reset
   expect(request).toHaveBeenCalledWith("password/forgot", {
     email: user.email,
   });
-  await IdentityApi.reset(user.email, "x".repeat(43), "new-fixture-password");
+  await IdentityApi.reset(user.email, "123456", "new-fixture-password");
   expect(request).toHaveBeenLastCalledWith("password/reset", {
     email: user.email,
-    token: "x".repeat(43),
+    code: "123456",
     password: "new-fixture-password",
   });
 });
@@ -89,14 +89,12 @@ test("wire failures present safe identity messages instead of arbitrary provider
   ).rejects.toBeInstanceOf(AuthFailure);
 });
 test("rate limits preserve bounded Retry-After and invalid proof is never resent automatically", async () => {
-  const fetch = jest
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValue(
-      new Response(JSON.stringify({ code: "TOO_MANY_ATTEMPTS" }), {
-        status: 429,
-        headers: { "Retry-After": "120" },
-      }),
-    );
+  const fetch = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ code: "TOO_MANY_ATTEMPTS" }), {
+      status: 429,
+      headers: { "Retry-After": "120" },
+    }),
+  );
   const api = new AuthApi(() => "http://192.0.2.10:3001/api");
   await expect(
     api.request("password/forgot", { email: user.email }),

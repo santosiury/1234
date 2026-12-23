@@ -1,4 +1,7 @@
 import { parseSqlServerUrl } from "../persistence/sqlserver-url";
+/** "Omini <nao-responda@omini.cloud>": display name plus a domain address. */
+export const RESEND_SENDER =
+  /^[A-Za-zÀ-ÿ0-9 .-]{1,40} <[a-z0-9._-]{1,64}@(?:[a-z0-9-]+\.)+[a-z]{2,}>$/;
 export function identityConfiguration(
   env: Record<string, unknown>,
   enabled: boolean,
@@ -31,8 +34,26 @@ export function identityConfiguration(
   for (const channel of ["EMAIL", "SMS"]) {
     const name = `IDENTITY_${channel}`;
     const mode = String(env[`${name}_TRANSPORT`] ?? "disabled");
-    if (!["disabled", "https"].includes(mode))
+    const modes =
+      channel === "EMAIL"
+        ? ["disabled", "https", "resend"]
+        : ["disabled", "https"];
+    if (!modes.includes(mode))
       throw new Error("Invalid identity delivery configuration.");
+    if (mode === "resend") {
+      // Key and sender are checked by shape only; their values never appear
+      // in errors or logs.
+      if (
+        !enabled ||
+        typeof env.RESEND_API_KEY !== "string" ||
+        !/^re_[A-Za-z0-9_-]{16,200}$/.test(env.RESEND_API_KEY) ||
+        typeof env.IDENTITY_EMAIL_FROM !== "string" ||
+        !RESEND_SENDER.test(env.IDENTITY_EMAIL_FROM)
+      )
+        throw new Error(
+          "Invalid identity delivery configuration; details suppressed.",
+        );
+    }
     if (mode === "https") {
       let url: URL;
       try {

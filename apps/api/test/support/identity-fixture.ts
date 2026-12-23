@@ -5,6 +5,7 @@ import { IdentityService } from "../../src/auth/identity.service";
 import {
   IdentityDelivery,
   type IdentityMessage,
+  type IdentityNotice,
   type IdentityChannel,
 } from "../../src/auth/identity.delivery";
 import { IdentityRecoveryQueue } from "../../src/auth/identity-recovery.queue";
@@ -19,9 +20,15 @@ export class RecordingDelivery extends IdentityDelivery {
   available(channel: IdentityChannel) {
     return this.enabled && !this.disabled.has(channel);
   }
+  notices: IdentityNotice[] = [];
+  failNotice = false;
   async send(m: IdentityMessage) {
     if (this.fail) throw new Error("private provider credentials");
     this.sent.push(m);
+  }
+  async notify(n: IdentityNotice) {
+    if (this.failNotice) throw new Error("private provider credentials");
+    this.notices.push(n);
   }
 }
 export const registration = {

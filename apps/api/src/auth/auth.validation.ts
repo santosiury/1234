@@ -72,7 +72,21 @@ export const registerSchema = z
       path: ["contact"],
       message: "Informe o contato e autorize o compartilhamento após o aceite.",
     },
+  )
+  .superRefine((v, ctx) =>
+    personalPassword(v.password, [v.email, v.displayName], ctx),
   );
+/** The password alone was already checked; this adds the person's own e-mail
+ * and name, which the field check cannot see. */
+export function personalPassword(
+  password: string,
+  context: string[],
+  ctx: z.RefinementCtx,
+) {
+  const problem = newPasswordProblem(password, context);
+  if (problem)
+    ctx.addIssue({ code: "custom", path: ["password"], message: problem });
+}
 export const loginSchema = z
   .object({ email: emailSchema, password: z.string().min(1).max(128) })
   .strict();

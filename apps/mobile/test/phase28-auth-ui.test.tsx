@@ -159,28 +159,46 @@ test("a hiring intent survives login even when provider would be the default hom
   await screen.findByText("Solicitar serviço");
   expect(screen).toHavePathname("/service-request/new");
 });
-test("recovery and reset show neutral feedback, preserve email and require matching passwords without navigating tokens", async () => {
+test("recovery goes straight to the code step, keeps the e-mail, checks the code and matching passwords", async () => {
   const request = jest
     .spyOn(AuthApi.prototype, "request")
     .mockResolvedValue({ message: "neutral" });
   await renderRouter(routes, { initialUrl: "/login" });
   await fireEvent.press(screen.getByText("Esqueci minha senha"));
-  await screen.findByText("Recuperar acesso");
-  await fireEvent.press(screen.getByText("Solicitar recuperação"));
+  await screen.findByText(/Passo 1 de 2/);
+  await fireEvent.press(screen.getByText("Enviar código"));
   expect(request).not.toHaveBeenCalled();
   await fireEvent.changeText(
     screen.getByLabelText("E-mail da conta"),
     "pessoa@example.test",
   );
-  await fireEvent.press(screen.getByText("Solicitar recuperação"));
-  await screen.findByText(RECOVERY_MESSAGE);
-  await fireEvent.press(screen.getByText("Já recebi o token"));
+  await fireEvent.press(screen.getByText("Enviar código"));
+  await screen.findByText(`${RECOVERY_MESSAGE} Olhe também a caixa de spam.`);
+  expect(request).toHaveBeenLastCalledWith("password/forgot", {
+    email: "pessoa@example.test",
+  });
+  await screen.findByText(/Passo 2 de 2/);
   expect(screen.getByLabelText("E-mail da conta")).toHaveDisplayValue(
     "pessoa@example.test",
   );
   await fireEvent.changeText(
-    screen.getByLabelText("Token de recuperação"),
-    "x".repeat(43),
+    screen.getByLabelText("Nova senha"),
+    "uma nova senha de teste",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Confirmar nova senha"),
+    "uma nova senha de teste",
+  );
+  await fireEvent.press(screen.getByText("Salvar nova senha"));
+  await screen.findByText(
+    "Digite os 6 números do código que chegou no seu e-mail.",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Código de 6 números"),
+    "12 34-56",
+  );
+  expect(screen.getByLabelText("Código de 6 números")).toHaveDisplayValue(
+    "123456",
   );
   await fireEvent.changeText(
     screen.getByLabelText("Nova senha"),
@@ -192,16 +210,26 @@ test("recovery and reset show neutral feedback, preserve email and require match
   );
   await fireEvent.press(screen.getByText("Salvar nova senha"));
   expect(request).toHaveBeenCalledTimes(1);
+  await screen.findByText(
+    "As senhas não são iguais. Confira a confirmação da senha.",
+  );
   await fireEvent.changeText(
     screen.getByLabelText("Confirmar nova senha"),
     "uma nova senha de teste",
   );
   await fireEvent.press(screen.getByText("Salvar nova senha"));
   await screen.findByText(
-    "Senha redefinida. Entre novamente com a nova senha.",
+    "Pronto! Sua senha foi trocada. Agora entre com a senha nova.",
   );
+  expect(request).toHaveBeenLastCalledWith("password/reset", {
+    email: "pessoa@example.test",
+    code: "123456",
+    password: "uma nova senha de teste",
+  });
   expect(screen).toHavePathname("/forgot-password");
-  expect(screen.queryByLabelText("Token de recuperação")).toBeNull();
+  expect(screen.queryByLabelText("Código de 6 números")).toBeNull();
+  await fireEvent.press(screen.getByText("Entrar com a senha nova"));
+  expect(screen).toHavePathname("/login");
 });
 test("unavailable SMS never claims delivery or verification; a failed code remains unverified", async () => {
   api.value.identityAvailable = true;
@@ -332,10 +360,36 @@ test("a refused automatic entry offers the login form; a connection failure can 
   await fireEvent.press(screen.getByText("Entrar na conta"));
   expect(await screen.findByText("Não foi possível conectar.")).toBeTruthy();
   await fireEvent.press(screen.getByText("Entrar na conta"));
-  expect(
-    await screen.findByText("E-mail ou senha inválidos."),
-  ).toBeTruthy();
+  expect(await screen.findByText("E-mail ou senha inválidos.")).toBeTruthy();
   expect(screen.queryByText("Entrar na conta")).toBeNull();
   await fireEvent.press(screen.getByText("Ir para o login"));
   expect(await screen.findByText("Que bom ter você aqui")).toBeTruthy();
+});
+test("my account hides the phone check while SMS is off and the e-mail button once it is verified", async () => {
+  api.value.identityAvailable = true;
+  let status = {
+    emailVerified: false,
+    phoneVerified: false,
+    emailDeliveryAvailable: true,
+    smsDeliveryAvailable: false,
+  };
+  jest
+    .spyOn(AuthApi.prototype, "request")
+    .mockImplementation(async (path) =>
+      path === "identity" ? status : { message: "accepted" },
+    );
+  await renderRouter(routes, { initialUrl: "/login" });
+  await login();
+  await screen.findByText("De que você precisa hoje?");
+  await testRouter.push("/account");
+  await screen.findByText("Celular: confirmação por SMS em breve");
+  expect(screen.getByText("Verificar meu e-mail")).toBeTruthy();
+  expect(screen.queryByText("Verificar meu celular")).toBeNull();
+  expect(screen.getByText(/Você não precisa fazer nada agora/)).toBeTruthy();
+  status = { ...status, emailVerified: true, smsDeliveryAvailable: true };
+  await testRouter.push("/client/profile");
+  await screen.findByText("E-mail: verificado");
+  expect(screen.queryByText("Verificar meu e-mail")).toBeNull();
+  expect(await screen.findByText("Verificar meu celular")).toBeTruthy();
+  expect(screen.getByText("Celular: não verificado")).toBeTruthy();
 });

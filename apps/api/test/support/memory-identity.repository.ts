@@ -2,6 +2,7 @@ import type { MemoryRecoveryOutboxRepository } from "./memory-recovery.repositor
 import { randomUUID } from "node:crypto";
 import {
   IDENTITY_COOLDOWN_MS,
+  IDENTITY_DAILY_MAX,
   IDENTITY_MAX_ATTEMPTS,
   IDENTITY_TTL_MS,
   type IdentityPurpose,
@@ -68,16 +69,6 @@ export class MemoryIdentityRepository extends IdentityRepository {
       (p.purpose === "PHONE_VERIFY" ? row.phone : row.email) === p.recipient
     );
   }
-  async recoveryAccount(secretHash: string) {
-    const row = this.rows.find(
-      (r) =>
-        r.purpose === "PASSWORD_RESET" &&
-        r.secretHash === secretHash &&
-        !r.consumedAt &&
-        r.deliveryState === "SENT",
-    );
-    return row ? this.account({ id: row.userId }) : null;
-  }
   issue(p: IdentityProof, operationId?: string) {
     return this.exclusive(async () => {
       if (!(await this.current(p))) return null;
@@ -113,7 +104,13 @@ export class MemoryIdentityRepository extends IdentityRepository {
         .sort((a, b) => b.createdAt - a.createdAt);
       if (
         recent.length >= 10 ||
-        (recent[0] && this.now - recent[0].createdAt < IDENTITY_COOLDOWN_MS)
+        (recent[0] && this.now - recent[0].createdAt < IDENTITY_COOLDOWN_MS) ||
+        this.rows.filter(
+          (r) =>
+            r.purpose === p.purpose &&
+            r.recipientHash === p.recipientHash &&
+            r.createdAt > this.now - 86400000,
+        ).length >= IDENTITY_DAILY_MAX
       )
         return null;
       for (const r of this.rows)
